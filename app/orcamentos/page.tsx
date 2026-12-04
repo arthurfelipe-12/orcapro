@@ -1,12 +1,10 @@
 "use client";
-
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 type Cliente = { id: string; nome: string };
-
 type Item = {
   descricao: string;
   quantidade: string;
@@ -25,11 +23,55 @@ const itemVazio = (): Item => ({
   custo_material: "",
 });
 
+const CHAVE_RASCUNHO = "orcapro:orcamento-novo";
+
+type Rascunho = {
+  clienteId: string;
+  titulo: string;
+  escopo: string;
+  validade: string;
+  custoMaoObra: string;
+  custoDeslocamento: string;
+  custoIndireto: string;
+  prazoExecucao: string;
+  formaPagamento: string;
+  garantia: string;
+  descontoTipo: "valor" | "percentual";
+  descontoValor: string;
+  fotos: string[];
+  itens: Item[];
+};
+
 function paraNumero(texto: string): number {
   if (!texto) return 0;
   const limpo = texto.replace(/\./g, "").replace(",", ".");
   const n = Number(limpo);
   return isNaN(n) ? 0 : n;
+}
+
+function normalizarItens(valor: unknown): Item[] {
+  if (!Array.isArray(valor) || valor.length === 0) return [itemVazio()];
+  return valor.map((bruto) => {
+    const i = (bruto ?? {}) as Partial<Item>;
+    return {
+      descricao: typeof i.descricao === "string" ? i.descricao : "",
+      quantidade:
+        i.quantidade !== undefined && i.quantidade !== null
+          ? String(i.quantidade)
+          : "1",
+      unidade: typeof i.unidade === "string" && i.unidade ? i.unidade : "un",
+      valor_unitario:
+        i.valor_unitario !== undefined && i.valor_unitario !== null
+          ? String(i.valor_unitario)
+          : "",
+      material_incluso:
+        typeof i.material_incluso === "boolean" ? i.material_incluso : true,
+      custo_material:
+        i.custo_material !== undefined && i.custo_material !== null
+          ? String(i.custo_material)
+          : "",
+    };
+  });
 }
 
 export default function NovoOrcamento() {
@@ -44,26 +86,152 @@ export default function NovoOrcamento() {
   const [titulo, setTitulo] = useState("");
   const [escopo, setEscopo] = useState("");
   const [validade, setValidade] = useState("15");
-
   const [custoMaoObra, setCustoMaoObra] = useState("");
   const [custoDeslocamento, setCustoDeslocamento] = useState("");
   const [custoIndireto, setCustoIndireto] = useState("");
-
   const [prazoExecucao, setPrazoExecucao] = useState("");
   const [formaPagamento, setFormaPagamento] = useState("");
   const [garantia, setGarantia] = useState("");
-
   const [descontoTipo, setDescontoTipo] = useState<"valor" | "percentual">("valor");
   const [descontoValor, setDescontoValor] = useState("");
-
   const [fotos, setFotos] = useState<string[]>([]);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
-
   const [itens, setItens] = useState<Item[]>([itemVazio()]);
+
+  // ---- Rascunho automático ----
+  const [rascunhoPronto, setRascunhoPronto] = useState(false);
+  const [temRascunho, setTemRascunho] = useState(false);
+  const [salvoEm, setSalvoEm] = useState<string | null>(null);
 
   useEffect(() => {
     carregarClientes();
   }, []);
+
+  // Restaura o rascunho ao abrir a tela
+  useEffect(() => {
+    try {
+      const bruto = localStorage.getItem(CHAVE_RASCUNHO);
+      if (bruto) {
+        const r = JSON.parse(bruto) as Partial<Rascunho>;
+        if (typeof r.clienteId === "string") setClienteId(r.clienteId);
+        if (typeof r.titulo === "string") setTitulo(r.titulo);
+        if (typeof r.escopo === "string") setEscopo(r.escopo);
+        if (typeof r.validade === "string" && r.validade) setValidade(r.validade);
+        if (typeof r.custoMaoObra === "string") setCustoMaoObra(r.custoMaoObra);
+        if (typeof r.custoDeslocamento === "string")
+          setCustoDeslocamento(r.custoDeslocamento);
+        if (typeof r.custoIndireto === "string") setCustoIndireto(r.custoIndireto);
+        if (typeof r.prazoExecucao === "string") setPrazoExecucao(r.prazoExecucao);
+        if (typeof r.formaPagamento === "string")
+          setFormaPagamento(r.formaPagamento);
+        if (typeof r.garantia === "string") setGarantia(r.garantia);
+        if (r.descontoTipo === "valor" || r.descontoTipo === "percentual")
+          setDescontoTipo(r.descontoTipo);
+        if (typeof r.descontoValor === "string") setDescontoValor(r.descontoValor);
+        if (Array.isArray(r.fotos))
+          setFotos(r.fotos.filter((f) => typeof f === "string"));
+        setItens(normalizarItens(r.itens));
+        setTemRascunho(true);
+      }
+    } catch {
+      localStorage.removeItem(CHAVE_RASCUNHO);
+    }
+    setRascunhoPronto(true);
+  }, []);
+
+  // Grava o rascunho 0,5s depois da última alteração
+  useEffect(() => {
+    if (!rascunhoPronto) return;
+
+    const temConteudo =
+      clienteId.trim() !== "" ||
+      titulo.trim() !== "" ||
+      escopo.trim() !== "" ||
+      prazoExecucao.trim() !== "" ||
+      formaPagamento.trim() !== "" ||
+      garantia.trim() !== "" ||
+      descontoValor.trim() !== "" ||
+      custoMaoObra.trim() !== "" ||
+      custoDeslocamento.trim() !== "" ||
+      custoIndireto.trim() !== "" ||
+      fotos.length > 0 ||
+      itens.some((i) => i.descricao.trim() !== "" || i.valor_unitario.trim() !== "");
+
+    const timer = setTimeout(() => {
+      try {
+        if (!temConteudo) {
+          localStorage.removeItem(CHAVE_RASCUNHO);
+          setTemRascunho(false);
+          setSalvoEm(null);
+          return;
+        }
+        const dados: Rascunho = {
+          clienteId,
+          titulo,
+          escopo,
+          validade,
+          custoMaoObra,
+          custoDeslocamento,
+          custoIndireto,
+          prazoExecucao,
+          formaPagamento,
+          garantia,
+          descontoTipo,
+          descontoValor,
+          fotos,
+          itens,
+        };
+        localStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(dados));
+        setTemRascunho(true);
+        setSalvoEm(
+          new Date().toLocaleTimeString("pt-BR", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        );
+      } catch {}
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [
+    rascunhoPronto,
+    clienteId,
+    titulo,
+    escopo,
+    validade,
+    custoMaoObra,
+    custoDeslocamento,
+    custoIndireto,
+    prazoExecucao,
+    formaPagamento,
+    garantia,
+    descontoTipo,
+    descontoValor,
+    fotos,
+    itens,
+  ]);
+
+  function limparRascunho() {
+    if (!confirm("Apagar o rascunho e começar um orçamento do zero?")) return;
+    localStorage.removeItem(CHAVE_RASCUNHO);
+    setClienteId("");
+    setTitulo("");
+    setEscopo("");
+    setValidade("15");
+    setCustoMaoObra("");
+    setCustoDeslocamento("");
+    setCustoIndireto("");
+    setPrazoExecucao("");
+    setFormaPagamento("");
+    setGarantia("");
+    setDescontoTipo("valor");
+    setDescontoValor("");
+    setFotos([]);
+    setItens([itemVazio()]);
+    setTemRascunho(false);
+    setSalvoEm(null);
+    setErro("");
+  }
 
   async function carregarClientes() {
     const { data: sessao } = await supabase.auth.getSession();
@@ -83,26 +251,21 @@ export default function NovoOrcamento() {
     (s, i) => s + paraNumero(i.quantidade) * paraNumero(i.valor_unitario),
     0
   );
-
   const custoMaterialItens = itens.reduce(
     (s, i) => s + (i.material_incluso ? paraNumero(i.custo_material) : 0),
     0
   );
-
   const outrosCustos =
     paraNumero(custoMaoObra) +
     paraNumero(custoDeslocamento) +
     paraNumero(custoIndireto);
-
   const custoTotal = custoMaterialItens + outrosCustos;
   const precoCliente = totalItens > 0 ? totalItens : custoTotal;
-
   const descontoBruto = paraNumero(descontoValor);
   const descontoAplicado =
     descontoTipo === "percentual"
       ? Math.min((precoCliente * descontoBruto) / 100, precoCliente)
       : Math.min(descontoBruto, precoCliente);
-
   const totalComDesconto = precoCliente - descontoAplicado;
   const lucro = totalComDesconto - custoTotal;
   const margemReal = totalComDesconto > 0 ? (lucro / totalComDesconto) * 100 : 0;
@@ -131,25 +294,19 @@ export default function NovoOrcamento() {
   async function enviarFoto(e: React.ChangeEvent<HTMLInputElement>) {
     const arquivos = Array.from(e.target.files || []);
     if (arquivos.length === 0) return;
-
     setErro("");
-
     if (fotos.length + arquivos.length > 4) {
       setErro("Máximo de 4 fotos por orçamento.");
       return;
     }
-
     setEnviandoFoto(true);
-
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
     if (!userId) {
       router.push("/login");
       return;
     }
-
     const novas: string[] = [];
-
     for (const arquivo of arquivos) {
       if (!arquivo.type.startsWith("image/")) {
         setErro("Todos os arquivos precisam ser imagens.");
@@ -161,26 +318,21 @@ export default function NovoOrcamento() {
         setEnviandoFoto(false);
         return;
       }
-
       const extensao = arquivo.name.split(".").pop() || "jpg";
       const caminho = `${userId}/orcamento-${Date.now()}-${Math.random()
         .toString(36)
         .slice(2, 8)}.${extensao}`;
-
       const { error: erroUpload } = await supabase.storage
         .from("logos")
         .upload(caminho, arquivo, { upsert: false });
-
       if (erroUpload) {
         setErro(erroUpload.message);
         setEnviandoFoto(false);
         return;
       }
-
       const { data: publica } = supabase.storage.from("logos").getPublicUrl(caminho);
       novas.push(publica.publicUrl);
     }
-
     setFotos([...fotos, ...novas]);
     setEnviandoFoto(false);
     if (inputFoto.current) inputFoto.current.value = "";
@@ -193,7 +345,6 @@ export default function NovoOrcamento() {
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     setErro("");
-
     if (!clienteId) {
       setErro("Selecione o cliente do orçamento.");
       return;
@@ -202,13 +353,11 @@ export default function NovoOrcamento() {
       setErro("Preencha o título do orçamento.");
       return;
     }
-
     const itensValidos = itens.filter((i) => i.descricao.trim());
     if (itensValidos.length === 0) {
       setErro("Adicione pelo menos um item com descrição.");
       return;
     }
-
     const itemSemValor = itensValidos.find(
       (i) => paraNumero(i.valor_unitario) <= 0
     );
@@ -218,14 +367,12 @@ export default function NovoOrcamento() {
       );
       return;
     }
-
     if (totalItens <= 0) {
       setErro("O valor total do orçamento precisa ser maior que zero.");
       return;
     }
 
     setSalvando(true);
-
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
     if (!userId) {
@@ -294,13 +441,17 @@ export default function NovoOrcamento() {
             ordem: idx,
           }))
         );
-
       if (erroFotos) {
         setSalvando(false);
         setErro(erroFotos.message);
         return;
       }
     }
+
+    // Orçamento salvo: o rascunho não é mais necessário
+    localStorage.removeItem(CHAVE_RASCUNHO);
+    setTemRascunho(false);
+    setSalvoEm(null);
 
     router.push("/orcamentos/lista");
   }
@@ -330,9 +481,29 @@ export default function NovoOrcamento() {
 
       <main className="max-w-4xl mx-auto px-6 py-8">
         <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">Novo orçamento</h1>
-        <p className="text-sm text-[#5A5A5A] mb-6">
+        <p className="text-sm text-[#5A5A5A] mb-3">
           Preencha de cima para baixo. O sistema calcula o lucro e a margem sozinho.
         </p>
+
+        <div className="flex flex-wrap items-center gap-3 mb-6 min-h-[24px]">
+          {temRascunho && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 px-2.5 py-1 rounded-full">
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+              </svg>
+              Rascunho salvo{salvoEm ? ` às ${salvoEm}` : ""}
+            </span>
+          )}
+          {(temRascunho || salvoEm) && (
+            <button
+              type="button"
+              onClick={limparRascunho}
+              className="text-xs text-[#5A5A5A] hover:text-red-600 underline"
+            >
+              Limpar rascunho
+            </button>
+          )}
+        </div>
 
         <form onSubmit={salvar} className="space-y-5">
           {/* 1. DADOS DO SERVIÇO */}
@@ -346,7 +517,6 @@ export default function NovoOrcamento() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               Quem é o cliente e qual serviço você vai executar.
             </p>
-
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
@@ -363,7 +533,6 @@ export default function NovoOrcamento() {
                   Um nome curto que identifique a obra. Aparece no topo do PDF.
                 </p>
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
@@ -411,7 +580,6 @@ export default function NovoOrcamento() {
                   </p>
                 </div>
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                   Escopo do serviço
@@ -441,7 +609,6 @@ export default function NovoOrcamento() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               O que o cliente está pagando. O valor unitário é o preço que ele vê.
             </p>
-
             <div className="space-y-3">
               {itens.map((item, i) => {
                 const totalItem =
@@ -462,7 +629,6 @@ export default function NovoOrcamento() {
                         </button>
                       )}
                     </div>
-
                     <div>
                       <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
                         Descrição do item
@@ -475,7 +641,6 @@ export default function NovoOrcamento() {
                         className={campo}
                       />
                     </div>
-
                     <div className="grid grid-cols-12 gap-2">
                       <div className="col-span-3">
                         <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
@@ -518,7 +683,6 @@ export default function NovoOrcamento() {
                         />
                       </div>
                     </div>
-
                     <div className="grid grid-cols-12 gap-2">
                       <div className="col-span-6">
                         <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
@@ -556,7 +720,6 @@ export default function NovoOrcamento() {
                         </div>
                       )}
                     </div>
-
                     <div className="flex justify-between items-center pt-2 border-t border-[#F2EDE6]">
                       <span className="text-xs text-[#5A5A5A]">
                         Quantidade × valor unitário
@@ -567,7 +730,6 @@ export default function NovoOrcamento() {
                 );
               })}
             </div>
-
             <button
               type="button"
               onClick={adicionarItem}
@@ -575,7 +737,6 @@ export default function NovoOrcamento() {
             >
               + Adicionar outro item
             </button>
-
             <div className="mt-4 pt-3 border-t border-[#F2EDE6] flex justify-between text-sm">
               <span className="text-[#5A5A5A]">Soma dos itens</span>
               <strong className="text-[#1A1A1A]">{moeda(totalItens)}</strong>
@@ -593,7 +754,6 @@ export default function NovoOrcamento() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               O que você paga e o cliente não vê. Deixe em branco se não houver.
             </p>
-
             <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
@@ -657,7 +817,6 @@ export default function NovoOrcamento() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               Calculado automaticamente. Confira antes de salvar.
             </p>
-
             <div className="space-y-1 text-sm">
               <div className="flex justify-between text-[#5A5A5A]">
                 <span>Material dos itens</span>
@@ -692,7 +851,6 @@ export default function NovoOrcamento() {
                 <span>{margemReal.toFixed(1)}%</span>
               </div>
             </div>
-
             <div className="mt-4 pt-3 border-t border-[#F2EDE6]">
               <p className="text-xs font-semibold text-[#1A1A1A] mb-2">
                 Desconto para o cliente
@@ -725,7 +883,6 @@ export default function NovoOrcamento() {
                 Aparece no PDF como Subtotal, Desconto e Total. Deixe vazio se não houver.
               </p>
             </div>
-
             {descontoAplicado > 0 && (
               <div className="mt-3 bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2 space-y-1 text-sm">
                 <div className="flex justify-between text-[#5A5A5A]">
@@ -742,7 +899,6 @@ export default function NovoOrcamento() {
                 </div>
               </div>
             )}
-
             {margemBaixa && (
               <div className="mt-3 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
                 <p className="text-sm text-red-700 font-medium">
@@ -763,7 +919,6 @@ export default function NovoOrcamento() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               As regras do combinado. Tudo isso aparece no PDF.
             </p>
-
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
@@ -824,7 +979,6 @@ export default function NovoOrcamento() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               Até 4 fotos. Aparecem no fim do PDF, abaixo das assinaturas.
             </p>
-
             <div className="grid grid-cols-2 gap-3">
               {fotos.map((url) => (
                 <div
@@ -846,7 +1000,6 @@ export default function NovoOrcamento() {
                   </button>
                 </div>
               ))}
-
               {fotos.length < 4 && (
                 <button
                   type="button"
@@ -861,7 +1014,6 @@ export default function NovoOrcamento() {
                 </button>
               )}
             </div>
-
             <input
               ref={inputFoto}
               type="file"
