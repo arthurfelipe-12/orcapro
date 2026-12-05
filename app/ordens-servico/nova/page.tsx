@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -13,6 +12,25 @@ type Orcamento = {
   clientes: { nome: string } | null;
 };
 
+const CHAVE_RASCUNHO = "orcapro:os-nova";
+
+type Rascunho = {
+  orcamentoId: string;
+  titulo: string;
+  clienteNome: string;
+  clienteTelefone: string;
+  clienteDocumento: string;
+  clienteEndereco: string;
+  contratempo: string;
+  servicoExtra: string;
+  valorExtra: string;
+  descontoTipo: "valor" | "percentual";
+  descontoValor: string;
+  prazoExtra: string;
+  formaPagamento: string;
+  fotos: string[];
+};
+
 function paraNumero(texto: string): number {
   if (!texto) return 0;
   const limpo = texto.replace(/\./g, "").replace(",", ".");
@@ -24,6 +42,7 @@ function NovaOsConteudo() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const inputFoto = useRef<HTMLInputElement>(null);
+  const restaurado = useRef(false);
 
   const [orcamentos, setOrcamentos] = useState<Orcamento[]>([]);
   const [salvando, setSalvando] = useState(false);
@@ -31,6 +50,12 @@ function NovaOsConteudo() {
 
   const [orcamentoId, setOrcamentoId] = useState("");
   const [titulo, setTitulo] = useState("");
+
+  const [clienteNome, setClienteNome] = useState("");
+  const [clienteTelefone, setClienteTelefone] = useState("");
+  const [clienteDocumento, setClienteDocumento] = useState("");
+  const [clienteEndereco, setClienteEndereco] = useState("");
+
   const [contratempo, setContratempo] = useState("");
   const [servicoExtra, setServicoExtra] = useState("");
   const [valorExtra, setValorExtra] = useState("");
@@ -38,15 +63,152 @@ function NovaOsConteudo() {
   const [descontoValor, setDescontoValor] = useState("");
   const [prazoExtra, setPrazoExtra] = useState("");
   const [formaPagamento, setFormaPagamento] = useState("");
-
   const [fotos, setFotos] = useState<string[]>([]);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
 
+  // ---- Rascunho automático ----
+  const [rascunhoPronto, setRascunhoPronto] = useState(false);
+  const [temRascunho, setTemRascunho] = useState(false);
+  const [salvoEm, setSalvoEm] = useState<string | null>(null);
+
   useEffect(() => {
+    if (restaurado.current) return;
+    restaurado.current = true;
+
     carregarOrcamentos();
-    const id = searchParams.get("orcamento");
-    if (id) setOrcamentoId(id);
-  }, []);
+
+    try {
+      const bruto = localStorage.getItem(CHAVE_RASCUNHO);
+      if (bruto) {
+        const r = JSON.parse(bruto) as Partial<Rascunho>;
+        if (typeof r.orcamentoId === "string") setOrcamentoId(r.orcamentoId);
+        if (typeof r.titulo === "string") setTitulo(r.titulo);
+        if (typeof r.clienteNome === "string") setClienteNome(r.clienteNome);
+        if (typeof r.clienteTelefone === "string")
+          setClienteTelefone(r.clienteTelefone);
+        if (typeof r.clienteDocumento === "string")
+          setClienteDocumento(r.clienteDocumento);
+        if (typeof r.clienteEndereco === "string")
+          setClienteEndereco(r.clienteEndereco);
+        if (typeof r.contratempo === "string") setContratempo(r.contratempo);
+        if (typeof r.servicoExtra === "string") setServicoExtra(r.servicoExtra);
+        if (typeof r.valorExtra === "string") setValorExtra(r.valorExtra);
+        if (r.descontoTipo === "valor" || r.descontoTipo === "percentual")
+          setDescontoTipo(r.descontoTipo);
+        if (typeof r.descontoValor === "string")
+          setDescontoValor(r.descontoValor);
+        if (typeof r.prazoExtra === "string") setPrazoExtra(r.prazoExtra);
+        if (typeof r.formaPagamento === "string")
+          setFormaPagamento(r.formaPagamento);
+        if (Array.isArray(r.fotos))
+          setFotos(r.fotos.filter((f) => typeof f === "string"));
+        setTemRascunho(true);
+      }
+    } catch {
+      localStorage.removeItem(CHAVE_RASCUNHO);
+    }
+
+    // quem veio pelo botão de um orçamento tem prioridade
+    const idDaUrl = searchParams.get("orcamento");
+    if (idDaUrl) setOrcamentoId(idDaUrl);
+
+    setRascunhoPronto(true);
+  }, [searchParams]);
+
+  // Grava o rascunho 0,5s depois da última alteração
+  useEffect(() => {
+    if (!rascunhoPronto) return;
+
+    const temConteudo =
+      orcamentoId.trim() !== "" ||
+      titulo.trim() !== "" ||
+      clienteNome.trim() !== "" ||
+      clienteTelefone.trim() !== "" ||
+      clienteDocumento.trim() !== "" ||
+      clienteEndereco.trim() !== "" ||
+      contratempo.trim() !== "" ||
+      servicoExtra.trim() !== "" ||
+      valorExtra.trim() !== "" ||
+      descontoValor.trim() !== "" ||
+      prazoExtra.trim() !== "" ||
+      formaPagamento.trim() !== "" ||
+      fotos.length > 0;
+
+    const timer = setTimeout(() => {
+      try {
+        if (!temConteudo) {
+          localStorage.removeItem(CHAVE_RASCUNHO);
+          setTemRascunho(false);
+          setSalvoEm(null);
+          return;
+        }
+        const dados: Rascunho = {
+          orcamentoId,
+          titulo,
+          clienteNome,
+          clienteTelefone,
+          clienteDocumento,
+          clienteEndereco,
+          contratempo,
+          servicoExtra,
+          valorExtra,
+          descontoTipo,
+          descontoValor,
+          prazoExtra,
+          formaPagamento,
+          fotos,
+        };
+        localStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(dados));
+        setTemRascunho(true);
+        setSalvoEm(
+          new Date().toLocaleTimeString("pt-BR", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        );
+      } catch {}
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [
+    rascunhoPronto,
+    orcamentoId,
+    titulo,
+    clienteNome,
+    clienteTelefone,
+    clienteDocumento,
+    clienteEndereco,
+    contratempo,
+    servicoExtra,
+    valorExtra,
+    descontoTipo,
+    descontoValor,
+    prazoExtra,
+    formaPagamento,
+    fotos,
+  ]);
+
+  function limparRascunho() {
+    if (!confirm("Apagar o rascunho e começar uma OS do zero?")) return;
+    localStorage.removeItem(CHAVE_RASCUNHO);
+    setOrcamentoId("");
+    setTitulo("");
+    setClienteNome("");
+    setClienteTelefone("");
+    setClienteDocumento("");
+    setClienteEndereco("");
+    setContratempo("");
+    setServicoExtra("");
+    setValorExtra("");
+    setDescontoTipo("valor");
+    setDescontoValor("");
+    setPrazoExtra("");
+    setFormaPagamento("");
+    setFotos([]);
+    setTemRascunho(false);
+    setSalvoEm(null);
+    setErro("");
+  }
 
   async function carregarOrcamentos() {
     const { data: sessao } = await supabase.auth.getSession();
@@ -61,6 +223,9 @@ function NovaOsConteudo() {
     setOrcamentos((data as unknown as Orcamento[]) || []);
   }
 
+  const vinculado = orcamentoId !== "";
+  const orcamentoEscolhido = orcamentos.find((o) => o.id === orcamentoId);
+
   const bruto = paraNumero(valorExtra);
   const descontoAplicado =
     descontoTipo === "percentual"
@@ -71,25 +236,19 @@ function NovaOsConteudo() {
   async function enviarFoto(e: React.ChangeEvent<HTMLInputElement>) {
     const arquivos = Array.from(e.target.files || []);
     if (arquivos.length === 0) return;
-
     setErro("");
-
     if (fotos.length + arquivos.length > 4) {
       setErro("Máximo de 4 fotos por ordem de serviço.");
       return;
     }
-
     setEnviandoFoto(true);
-
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
     if (!userId) {
       router.push("/login");
       return;
     }
-
     const novas: string[] = [];
-
     for (const arquivo of arquivos) {
       if (!arquivo.type.startsWith("image/")) {
         setErro("Todos os arquivos precisam ser imagens.");
@@ -101,26 +260,23 @@ function NovaOsConteudo() {
         setEnviandoFoto(false);
         return;
       }
-
       const extensao = arquivo.name.split(".").pop() || "jpg";
       const caminho = `${userId}/os-${Date.now()}-${Math.random()
         .toString(36)
         .slice(2, 8)}.${extensao}`;
-
       const { error: erroUpload } = await supabase.storage
         .from("logos")
         .upload(caminho, arquivo, { upsert: false });
-
       if (erroUpload) {
         setErro(erroUpload.message);
         setEnviandoFoto(false);
         return;
       }
-
-      const { data: publica } = supabase.storage.from("logos").getPublicUrl(caminho);
+      const { data: publica } = supabase.storage
+        .from("logos")
+        .getPublicUrl(caminho);
       novas.push(publica.publicUrl);
     }
-
     setFotos([...fotos, ...novas]);
     setEnviandoFoto(false);
     if (inputFoto.current) inputFoto.current.value = "";
@@ -138,6 +294,10 @@ function NovaOsConteudo() {
       setErro("Preencha o título da ordem de serviço.");
       return;
     }
+    if (!vinculado && !clienteNome.trim()) {
+      setErro("Informe o nome do cliente ou vincule a OS a um orçamento.");
+      return;
+    }
     if (!contratempo.trim()) {
       setErro("Descreva o contratempo que apareceu na obra.");
       return;
@@ -152,7 +312,6 @@ function NovaOsConteudo() {
     }
 
     setSalvando(true);
-
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
     if (!userId) {
@@ -164,7 +323,6 @@ function NovaOsConteudo() {
       "proximo_numero_os",
       { p_user_id: userId }
     );
-
     if (erroNumero) {
       setSalvando(false);
       setErro(erroNumero.message);
@@ -175,10 +333,14 @@ function NovaOsConteudo() {
       .from("ordens_servico")
       .insert({
         user_id: userId,
-        orcamento_id: orcamentoId || null,
+        orcamento_id: vinculado ? orcamentoId : null,
         numero: Number(numeroData) || 1,
         ano: new Date().getFullYear(),
         titulo: titulo.trim(),
+        cliente_nome: vinculado ? null : clienteNome.trim(),
+        cliente_telefone: vinculado ? null : clienteTelefone.trim() || null,
+        cliente_documento: vinculado ? null : clienteDocumento.trim() || null,
+        cliente_endereco: vinculado ? null : clienteEndereco.trim() || null,
         contratempo: contratempo.trim(),
         servico_extra: servicoExtra.trim(),
         valor_extra: Number(bruto.toFixed(2)),
@@ -207,13 +369,17 @@ function NovaOsConteudo() {
             ordem: idx,
           }))
         );
-
       if (erroFotos) {
         setSalvando(false);
         setErro(erroFotos.message);
         return;
       }
     }
+
+    // OS salva: o rascunho não serve mais
+    localStorage.removeItem(CHAVE_RASCUNHO);
+    setTemRascunho(false);
+    setSalvoEm(null);
 
     router.push("/ordens-servico/lista");
   }
@@ -242,28 +408,49 @@ function NovaOsConteudo() {
       </header>
 
       <main className="max-w-4xl mx-auto px-6 py-8">
-        <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">Nova ordem de serviço</h1>
-        <p className="text-sm text-[#5A5A5A] mb-6">
+        <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">
+          Nova ordem de serviço
+        </h1>
+        <p className="text-sm text-[#5A5A5A] mb-3">
           Registre o contratempo que apareceu na obra e o serviço extra que ele gerou.
         </p>
 
+        <div className="flex flex-wrap items-center gap-3 mb-6 min-h-[24px]">
+          {temRascunho && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 px-2.5 py-1 rounded-full">
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+              </svg>
+              Rascunho salvo{salvoEm ? ` às ${salvoEm}` : ""}
+            </span>
+          )}
+          {(temRascunho || salvoEm) && (
+            <button
+              type="button"
+              onClick={limparRascunho}
+              className="text-xs text-[#5A5A5A] hover:text-red-600 underline"
+            >
+              Limpar rascunho
+            </button>
+          )}
+        </div>
+
         <form onSubmit={salvar} className="space-y-5">
-          {/* 1. ORIGEM */}
+          {/* 1. ORIGEM E CLIENTE */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
                 1
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Orçamento de origem</h2>
+              <h2 className="font-semibold text-[#1A1A1A]">Orçamento e cliente</h2>
             </div>
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
-              De qual obra surgiu esse contratempo. Opcional.
+              Veio de um orçamento? Selecione. Caso contrário, informe o cliente abaixo.
             </p>
-
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
-                  Orçamento
+                  Orçamento de origem
                 </label>
                 <select
                   value={orcamentoId}
@@ -281,6 +468,77 @@ function NovaOsConteudo() {
                   A OS não soma valor ao orçamento. Ela é um documento separado.
                 </p>
               </div>
+
+              {vinculado ? (
+                <div className="bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2.5">
+                  <p className="text-xs text-[#5A5A5A]">
+                    Cliente desta OS
+                  </p>
+                  <p className="text-sm font-medium text-[#1A1A1A]">
+                    {orcamentoEscolhido?.clientes?.nome || "Orçamento sem cliente cadastrado"}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3 border-t border-[#F2EDE6] pt-4">
+                  <p className="text-xs font-semibold text-[#1A1A1A]">
+                    Cliente sem orçamento
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                        Nome do cliente *
+                      </label>
+                      <input
+                        type="text"
+                        value={clienteNome}
+                        onChange={(e) => setClienteNome(e.target.value)}
+                        placeholder="Ex: Marta Ribeiro"
+                        className={campo}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                        Telefone
+                      </label>
+                      <input
+                        type="text"
+                        value={clienteTelefone}
+                        onChange={(e) => setClienteTelefone(e.target.value)}
+                        placeholder="(11) 99999-9999"
+                        className={campo}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                        CPF/CNPJ
+                      </label>
+                      <input
+                        type="text"
+                        value={clienteDocumento}
+                        onChange={(e) => setClienteDocumento(e.target.value)}
+                        className={campo}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                        Endereço da obra
+                      </label>
+                      <input
+                        type="text"
+                        value={clienteEndereco}
+                        onChange={(e) => setClienteEndereco(e.target.value)}
+                        placeholder="Rua, número, bairro"
+                        className={campo}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-[#5A5A5A]">
+                    Nome é obrigatório. Os demais aparecem no PDF se você preencher.
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
@@ -311,7 +569,6 @@ function NovaOsConteudo() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               O que apareceu na obra e não estava previsto.
             </p>
-
             <div>
               <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                 Descreva o que aconteceu *
@@ -340,7 +597,6 @@ function NovaOsConteudo() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               O que precisa ser feito para resolver o contratempo.
             </p>
-
             <div>
               <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                 Descreva o serviço adicional *
@@ -369,7 +625,6 @@ function NovaOsConteudo() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               Quanto custa o serviço extra. O desconto é opcional.
             </p>
-
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
@@ -384,7 +639,6 @@ function NovaOsConteudo() {
                   className={campo}
                 />
               </div>
-
               <div>
                 <p className="text-sm font-medium text-[#1A1A1A] mb-2">Desconto</p>
                 <div className="grid grid-cols-12 gap-2">
@@ -415,7 +669,6 @@ function NovaOsConteudo() {
                   Deixe vazio se não houver desconto.
                 </p>
               </div>
-
               {bruto > 0 && (
                 <div className="bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2 space-y-1 text-sm">
                   <div className="flex justify-between text-[#5A5A5A]">
@@ -448,7 +701,6 @@ function NovaOsConteudo() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               Prazo e pagamento do serviço extra.
             </p>
-
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
@@ -494,7 +746,6 @@ function NovaOsConteudo() {
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
               Até 4 fotos. Aparecem numa página separada no PDF.
             </p>
-
             <div className="grid grid-cols-2 gap-3">
               {fotos.map((url) => (
                 <div
@@ -516,7 +767,6 @@ function NovaOsConteudo() {
                   </button>
                 </div>
               ))}
-
               {fotos.length < 4 && (
                 <button
                   type="button"
@@ -531,7 +781,6 @@ function NovaOsConteudo() {
                 </button>
               )}
             </div>
-
             <input
               ref={inputFoto}
               type="file"
