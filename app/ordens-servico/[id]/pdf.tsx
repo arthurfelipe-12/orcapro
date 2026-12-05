@@ -1,14 +1,23 @@
 "use client";
-
 import { useState } from "react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+
+type ClientePdf = {
+  nome: string;
+  telefone?: string | null;
+  documento?: string | null;
+  email?: string | null;
+  endereco?: string | null;
+};
+
+type Foto = { url: string; descricao?: string | null };
 
 type Dados = {
   numero: number;
   ano: number;
   titulo: string;
-  cliente: string;
+  cliente: string | ClientePdf;
   orcamentoTitulo: string | null;
   data: string;
   contratempo: string;
@@ -22,14 +31,46 @@ type Dados = {
   empresa: string;
   logoUrl: string | null;
   assinaturaUrl?: string | null;
-  fotos?: string[];
+  fotos?: Foto[];
 };
+
+const LARGURA_MM = 210;
+const ALTURA_MM = 297;
+
+function desenharPaginas(pdf: jsPDF, img: string, alturaOriginalMm: number) {
+  let alturaMm = alturaOriginalMm;
+
+  const paginas = Math.ceil(alturaMm / ALTURA_MM);
+  if (paginas > 1) {
+    const alvo = (paginas - 1) * ALTURA_MM;
+    if (alturaMm <= alvo * 1.08) alturaMm = alvo;
+  }
+
+  if (alturaMm <= ALTURA_MM) {
+    pdf.addImage(img, "JPEG", 0, 0, LARGURA_MM, alturaMm);
+    return;
+  }
+
+  let deslocamento = 0;
+  let restante = alturaMm;
+  let primeira = true;
+  while (restante > 0) {
+    if (!primeira) pdf.addPage();
+    pdf.addImage(img, "JPEG", 0, -deslocamento, LARGURA_MM, alturaMm);
+    deslocamento += ALTURA_MM;
+    restante -= ALTURA_MM;
+    primeira = false;
+  }
+}
 
 export default function BotaoPdfOs({ dados }: { dados: Dados }) {
   const [gerando, setGerando] = useState(false);
 
   const moeda = (v: number) =>
     Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  const cli: ClientePdf =
+    typeof dados.cliente === "string" ? { nome: dados.cliente } : dados.cliente;
 
   const desconto = (() => {
     const bruto = Number(dados.descontoValor || 0);
@@ -51,9 +92,7 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
     container.style.fontFamily = "Arial, Helvetica, sans-serif";
     container.style.color = "#1A1A1A";
     container.innerHTML = html;
-
     document.body.appendChild(container);
-
     try {
       await Promise.all(
         Array.from(container.querySelectorAll("img")).map(
@@ -65,13 +104,11 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
             })
         )
       );
-
       const canvas = await html2canvas(container, {
         scale: 2,
         backgroundColor: "#FFFFFF",
         useCORS: true,
       });
-
       return canvas.toDataURL("image/jpeg", 0.95);
     } finally {
       document.body.removeChild(container);
@@ -82,17 +119,15 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
-        const larguraMm = 210;
-        resolve((img.height * larguraMm) / img.width);
+        resolve((img.height * LARGURA_MM) / img.width);
       };
-      img.onerror = () => resolve(297);
+      img.onerror = () => resolve(ALTURA_MM);
       img.src = dataUrl;
     });
   }
 
   async function gerar() {
     setGerando(true);
-
     try {
       const blocoTotais =
         desconto > 0
@@ -114,6 +149,25 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
               <span>Total</span>
               <span>${moeda(dados.valorFinal)}</span>
             </div>`;
+
+      const linhasCliente = [
+        cli.telefone ? { rotulo: "Telefone", valor: cli.telefone } : null,
+        cli.documento ? { rotulo: "CPF/CNPJ", valor: cli.documento } : null,
+        cli.email ? { rotulo: "E-mail", valor: cli.email } : null,
+        cli.endereco ? { rotulo: "Endereço da obra", valor: cli.endereco } : null,
+      ].filter((l): l is { rotulo: string; valor: string } => l !== null);
+
+      const blocoCliente = `
+        <div style="background:#FDFBF8;border:1px solid #EDE7DF;border-radius:8px;padding:14px 18px;margin-bottom:24px;">
+          <p style="margin:0 0 4px;font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:0.08em;color:#C2410C;">Cliente</p>
+          <p style="margin:0;font-size:14px;font-weight:bold;">${cli.nome}</p>
+          ${linhasCliente
+            .map(
+              (l) =>
+                `<p style="margin:4px 0 0;font-size:11px;color:#333;"><span style="color:#777;">${l.rotulo}:</span> ${l.valor}</p>`
+            )
+            .join("")}
+        </div>`;
 
       const condicoes = [
         dados.prazoExtra
@@ -142,31 +196,26 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
             <p style="margin:2px 0 0;font-size:13px;font-weight:bold;">${dados.data}</p>
           </div>
         </div>
-
-        <h1 style="margin:0 0 4px;font-size:20px;font-weight:bold;">${dados.titulo}</h1>
-        <p style="margin:0 0 8px;font-size:13px;color:#555;">Cliente: <strong>${dados.cliente}</strong></p>
+        <h1 style="margin:0 0 16px;font-size:20px;font-weight:bold;">${dados.titulo}</h1>
+        ${blocoCliente}
         ${
           dados.orcamentoTitulo
             ? `<p style="margin:0 0 24px;font-size:11px;color:#777;">Referente ao orçamento: ${dados.orcamentoTitulo}</p>`
-            : `<div style="margin-bottom:24px;"></div>`
+            : `<div style="margin-bottom:8px;"></div>`
         }
-
         <div style="margin-bottom:24px;">
           <p style="margin:0 0 6px;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Contratempo identificado</p>
           <p style="margin:0;font-size:12px;line-height:1.6;color:#333;white-space:pre-wrap;">${dados.contratempo}</p>
         </div>
-
         <div style="margin-bottom:24px;">
           <p style="margin:0 0 6px;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Serviço extra a executar</p>
           <p style="margin:0;font-size:12px;line-height:1.6;color:#333;white-space:pre-wrap;">${dados.servicoExtra}</p>
         </div>
-
         <div style="display:flex;justify-content:flex-end;margin-bottom:28px;">
           <div style="min-width:260px;background:#FDFBF8;border:1px solid #EDE7DF;border-radius:8px;padding:14px 18px;">
             ${blocoTotais}
           </div>
         </div>
-
         ${
           condicoes
             ? `<div style="margin-bottom:28px;">
@@ -175,7 +224,6 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
               </div>`
             : ""
         }
-
         <div style="border-top:1px solid #E5E5E5;padding-top:16px;margin-top:32px;">
           <p style="margin:0 0 28px;font-size:11px;color:#777;line-height:1.5;">
             Esta ordem de serviço registra um serviço adicional não previsto no orçamento original. A aprovação pode ser feita por WhatsApp ou e-mail.
@@ -194,7 +242,7 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
             <div style="flex:1;text-align:center;">
               <div style="height:52px;"></div>
               <div style="border-top:1px solid #999;padding-top:6px;">
-                <p style="margin:0;font-size:10px;color:#777;">${dados.cliente}</p>
+                <p style="margin:0;font-size:10px;color:#777;">${cli.nome}</p>
               </div>
             </div>
           </div>
@@ -202,62 +250,45 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
       `;
 
       const imgOs = await capturar(htmlOs);
-
       const pdf = new jsPDF("p", "mm", "a4");
-      const larguraPagina = 210;
-      const alturaPagina = 297;
-
-      const alturaImgOs = await alturaDaImagem(imgOs);
-      let restante = alturaImgOs;
-      let posicao = 0;
-
-      pdf.addImage(imgOs, "JPEG", 0, 0, larguraPagina, alturaImgOs);
-      restante -= alturaPagina;
-
-      while (restante > 0) {
-        posicao -= alturaPagina;
-        pdf.addPage();
-        pdf.addImage(imgOs, "JPEG", 0, posicao, larguraPagina, alturaImgOs);
-        restante -= alturaPagina;
-      }
+      desenharPaginas(pdf, imgOs, await alturaDaImagem(imgOs));
 
       if (dados.fotos && dados.fotos.length > 0) {
         const htmlFotos = `
           <div style="border-bottom:2px solid #C2410C;padding-bottom:14px;margin-bottom:24px;">
             <p style="margin:0;font-size:11px;color:#777;">${dados.empresa}</p>
             <p style="margin:2px 0 0;font-size:18px;font-weight:bold;">Registro fotográfico</p>
-            <p style="margin:4px 0 0;font-size:11px;color:#777;">OS ${String(dados.numero).padStart(3, "0")}/${dados.ano} · ${dados.titulo} · ${dados.cliente}</p>
+            <p style="margin:4px 0 0;font-size:11px;color:#777;">OS ${String(dados.numero).padStart(3, "0")}/${dados.ano} · ${dados.titulo} · ${cli.nome}</p>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:16px;">
             ${dados.fotos
               .slice(0, 4)
-              .map(
-                (url, idx) =>
-                  `<div style="width:calc(50% - 8px);">
+              .map((foto, idx) => {
+                const legenda =
+                  foto.descricao && foto.descricao.trim()
+                    ? foto.descricao.trim()
+                    : `Foto ${idx + 1}`;
+                return `<div style="width:calc(50% - 8px);">
                     <div style="width:100%;height:300px;overflow:hidden;border:1px solid #E5E5E5;border-radius:6px;">
-                      <img src="${url}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+                      <img src="${foto.url}" style="width:100%;height:100%;object-fit:cover;display:block;" />
                     </div>
-                    <p style="margin:6px 0 0;font-size:10px;color:#777;text-align:center;">Foto ${idx + 1}</p>
-                  </div>`
-              )
+                    <p style="margin:6px 0 0;font-size:10px;color:#555;text-align:center;line-height:1.4;">${legenda}</p>
+                  </div>`;
+              })
               .join("")}
           </div>
         `;
-
         const imgFotos = await capturar(htmlFotos);
-        const alturaImgFotos = await alturaDaImagem(imgFotos);
-
         pdf.addPage();
-        pdf.addImage(imgFotos, "JPEG", 0, 0, larguraPagina, alturaImgFotos);
+        desenharPaginas(pdf, imgFotos, await alturaDaImagem(imgFotos));
       }
 
-      const nomeArquivo = `os-${String(dados.numero).padStart(3, "0")}-${dados.ano}-${dados.cliente
+      const nomeArquivo = `os-${String(dados.numero).padStart(3, "0")}-${dados.ano}-${cli.nome
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "")}.pdf`;
-
       pdf.save(nomeArquivo);
     } finally {
       setGerando(false);

@@ -1,10 +1,17 @@
 "use client";
-
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import BotaoPdfOs from "./pdf";
+
+type ClientePdf = {
+  nome: string;
+  telefone?: string | null;
+  documento?: string | null;
+  email?: string | null;
+  endereco?: string | null;
+};
 
 type Os = {
   id: string;
@@ -21,10 +28,19 @@ type Os = {
   forma_pagamento: string | null;
   status: string | null;
   created_at: string;
-  orcamentos: { titulo: string; clientes: { nome: string } | null } | null;
+  cliente_nome: string | null;
+  cliente_telefone: string | null;
+  cliente_documento: string | null;
+  cliente_endereco: string | null;
+  orcamentos: { titulo: string; clientes: ClientePdf | null } | null;
 };
 
-type Imagem = { id: string; url: string; ordem: number };
+type Imagem = {
+  id: string;
+  url: string;
+  ordem: number;
+  descricao: string | null;
+};
 
 function DetalheOsConteudo() {
   const params = useParams();
@@ -59,7 +75,7 @@ function DetalheOsConteudo() {
     const { data, error } = await supabase
       .from("ordens_servico")
       .select(
-        "id, numero, ano, titulo, contratempo, servico_extra, valor_extra, desconto_tipo, desconto_valor, valor_final, prazo_extra, forma_pagamento, status, created_at, orcamentos(titulo, clientes(nome))"
+        "id, numero, ano, titulo, contratempo, servico_extra, valor_extra, desconto_tipo, desconto_valor, valor_final, prazo_extra, forma_pagamento, status, created_at, cliente_nome, cliente_telefone, cliente_documento, cliente_endereco, orcamentos(titulo, clientes(nome, telefone, documento, email, endereco))"
       )
       .eq("id", id)
       .single();
@@ -69,16 +85,15 @@ function DetalheOsConteudo() {
       setCarregando(false);
       return;
     }
-
     setOs(data as unknown as Os);
 
     const { data: imgs } = await supabase
       .from("ordem_servico_imagens")
-      .select("id, url, ordem")
+      .select("id, url, ordem, descricao")
       .eq("ordem_servico_id", id)
       .order("ordem");
-
     setImagens((imgs as Imagem[]) || []);
+
     setCarregando(false);
   }
 
@@ -87,7 +102,6 @@ function DetalheOsConteudo() {
       .from("configuracoes")
       .select("nome_empresa, logo_url, assinatura_url")
       .maybeSingle();
-
     if (data) {
       setEmpresa({
         nome: data.nome_empresa || "Minha empresa",
@@ -103,7 +117,6 @@ function DetalheOsConteudo() {
       .from("ordens_servico")
       .update({ status: novo })
       .eq("id", os.id);
-
     if (error) {
       setErro(error.message);
       return;
@@ -114,11 +127,9 @@ function DetalheOsConteudo() {
   async function excluir() {
     if (!os) return;
     if (!confirm("Excluir esta ordem de serviço? Essa ação não pode ser desfeita.")) return;
-
     setExcluindo(true);
     await supabase.from("ordem_servico_imagens").delete().eq("ordem_servico_id", os.id);
     const { error } = await supabase.from("ordens_servico").delete().eq("id", os.id);
-
     if (error) {
       setExcluindo(false);
       setErro(error.message);
@@ -129,7 +140,6 @@ function DetalheOsConteudo() {
 
   const moeda = (v: number) =>
     Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
   const dataBR = (iso: string) =>
     new Date(iso).toLocaleDateString("pt-BR", {
       day: "2-digit",
@@ -166,7 +176,6 @@ function DetalheOsConteudo() {
       : os.status === "recusado"
       ? "bg-red-50 text-red-700 border-red-200"
       : "bg-amber-50 text-amber-700 border-amber-200";
-
   const statusRotulo =
     os.status === "aprovado"
       ? "Aprovado"
@@ -174,7 +183,25 @@ function DetalheOsConteudo() {
       ? "Recusado"
       : "Pendente";
 
-  const cliente = os.orcamentos?.clientes?.nome || "Cliente";
+  const clienteDoOrcamento = os.orcamentos?.clientes ?? null;
+
+  const cliente: ClientePdf = {
+    nome:
+      (os.cliente_nome && os.cliente_nome.trim()) ||
+      clienteDoOrcamento?.nome ||
+      "Cliente",
+    telefone: os.cliente_telefone || clienteDoOrcamento?.telefone || null,
+    documento: os.cliente_documento || clienteDoOrcamento?.documento || null,
+    email: clienteDoOrcamento?.email || null,
+    endereco: os.cliente_endereco || clienteDoOrcamento?.endereco || null,
+  };
+
+  const linhasCliente = [
+    cliente.telefone ? { rotulo: "Telefone", valor: cliente.telefone } : null,
+    cliente.documento ? { rotulo: "CPF/CNPJ", valor: cliente.documento } : null,
+    cliente.email ? { rotulo: "E-mail", valor: cliente.email } : null,
+    cliente.endereco ? { rotulo: "Endereço da obra", valor: cliente.endereco } : null,
+  ].filter((l): l is { rotulo: string; valor: string } => l !== null);
 
   return (
     <div className="min-h-screen bg-[#FDFBF8]">
@@ -202,7 +229,7 @@ function DetalheOsConteudo() {
             </p>
             <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">{os.titulo}</h1>
             <p className="text-sm text-[#5A5A5A]">
-              {cliente} · {dataBR(os.created_at)}
+              {cliente.nome} · {dataBR(os.created_at)}
             </p>
           </div>
           <span className={`text-xs font-medium px-3 py-1 rounded-full border shrink-0 ${statusCor}`}>
@@ -215,6 +242,24 @@ function DetalheOsConteudo() {
             {erro}
           </p>
         )}
+
+        <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
+          <h2 className="font-semibold text-[#1A1A1A] mb-3">Cliente</h2>
+          <p className="text-sm font-medium text-[#1A1A1A]">{cliente.nome}</p>
+          {linhasCliente.length > 0 ? (
+            <div className="mt-1 space-y-1 text-sm">
+              {linhasCliente.map((l) => (
+                <p key={l.rotulo} className="text-[#5A5A5A]">
+                  <span className="text-[#8A8A8A]">{l.rotulo}:</span> {l.valor}
+                </p>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[#8A8A8A] mt-1">
+              Sem telefone, CPF ou endereço registrados nesta OS.
+            </p>
+          )}
+        </section>
 
         {os.orcamentos && (
           <p className="text-xs text-[#5A5A5A] mb-4">
@@ -289,7 +334,7 @@ function DetalheOsConteudo() {
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
             <h2 className="font-semibold text-[#1A1A1A] mb-3">Registro fotográfico</h2>
             <div className="grid grid-cols-2 gap-3">
-              {imagens.map((img) => (
+              {imagens.map((img, idx) => (
                 <div
                   key={img.id}
                   className="border border-[#EDE7DF] rounded-lg overflow-hidden"
@@ -297,9 +342,12 @@ function DetalheOsConteudo() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={img.url}
-                    alt="Foto do contratempo"
+                    alt={img.descricao || `Foto ${idx + 1}`}
                     className="w-full aspect-square object-cover"
                   />
+                  <p className="px-2 py-1.5 text-xs text-[#5A5A5A]">
+                    {img.descricao?.trim() || `Foto ${idx + 1}`}
+                  </p>
                 </div>
               ))}
             </div>
@@ -326,7 +374,10 @@ function DetalheOsConteudo() {
               empresa: empresa.nome,
               logoUrl: empresa.logo,
               assinaturaUrl: empresa.assinatura,
-              fotos: imagens.map((i) => i.url),
+              fotos: imagens.map((i) => ({
+                url: i.url,
+                descricao: i.descricao,
+              })),
             }}
           />
           <select

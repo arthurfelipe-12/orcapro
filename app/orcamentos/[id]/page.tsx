@@ -1,5 +1,4 @@
 "use client";
-
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -7,7 +6,13 @@ import { supabase } from "@/lib/supabase";
 import BotaoPdf from "./pdf";
 import BotaoWhatsApp from "./whatsapp";
 
-type Cliente = { nome: string };
+type Cliente = {
+  nome: string;
+  telefone: string | null;
+  documento: string | null;
+  email: string | null;
+  endereco: string | null;
+};
 
 type Orcamento = {
   id: string;
@@ -39,7 +44,12 @@ type Item = {
   custo_material: number | null;
 };
 
-type Imagem = { id: string; url: string; ordem: number };
+type Imagem = {
+  id: string;
+  url: string;
+  ordem: number;
+  descricao: string | null;
+};
 
 function DetalheOrcamentoConteudo() {
   const params = useParams();
@@ -75,7 +85,7 @@ function DetalheOrcamentoConteudo() {
     const { data: orc, error } = await supabase
       .from("orcamentos")
       .select(
-        "id, titulo, escopo, descricao, valor_total, custo_interno, margem_percentual, validade_dias, prazo_execucao, forma_pagamento, garantia, status, created_at, desconto_tipo, desconto_valor, clientes(nome)"
+        "id, titulo, escopo, descricao, valor_total, custo_interno, margem_percentual, validade_dias, prazo_execucao, forma_pagamento, garantia, status, created_at, desconto_tipo, desconto_valor, clientes(nome, telefone, documento, email, endereco)"
       )
       .eq("id", id)
       .single();
@@ -85,7 +95,6 @@ function DetalheOrcamentoConteudo() {
       setCarregando(false);
       return;
     }
-
     setOrcamento(orc as unknown as Orcamento);
 
     const { data: itensData } = await supabase
@@ -95,16 +104,15 @@ function DetalheOrcamentoConteudo() {
       )
       .eq("orcamento_id", id)
       .order("ordem");
-
     setItens((itensData as Item[]) || []);
 
     const { data: imagensData } = await supabase
       .from("orcamento_imagens")
-      .select("id, url, ordem")
+      .select("id, url, ordem, descricao")
       .eq("orcamento_id", id)
       .order("ordem");
-
     setImagens((imagensData as Imagem[]) || []);
+
     setCarregando(false);
   }
 
@@ -113,7 +121,6 @@ function DetalheOrcamentoConteudo() {
       .from("configuracoes")
       .select("nome_empresa, logo_url, assinatura_url")
       .maybeSingle();
-
     if (data) {
       setEmpresa({
         nome: data.nome_empresa || "Minha empresa",
@@ -129,7 +136,6 @@ function DetalheOrcamentoConteudo() {
       .from("orcamentos")
       .update({ status: novo })
       .eq("id", orcamento.id);
-
     if (error) {
       setErro(error.message);
       return;
@@ -140,12 +146,10 @@ function DetalheOrcamentoConteudo() {
   async function excluir() {
     if (!orcamento) return;
     if (!confirm("Excluir este orçamento? Essa ação não pode ser desfeita.")) return;
-
     setExcluindo(true);
     await supabase.from("itens_orcamento").delete().eq("orcamento_id", orcamento.id);
     await supabase.from("orcamento_imagens").delete().eq("orcamento_id", orcamento.id);
     const { error } = await supabase.from("orcamentos").delete().eq("id", orcamento.id);
-
     if (error) {
       setExcluindo(false);
       setErro(error.message);
@@ -156,7 +160,6 @@ function DetalheOrcamentoConteudo() {
 
   const moeda = (v: number) =>
     Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
   const dataBR = (iso: string) =>
     new Date(iso).toLocaleDateString("pt-BR", {
       day: "2-digit",
@@ -198,7 +201,6 @@ function DetalheOrcamentoConteudo() {
       : orcamento.status === "recusado"
       ? "bg-red-50 text-red-700 border-red-200"
       : "bg-amber-50 text-amber-700 border-amber-200";
-
   const statusRotulo =
     orcamento.status === "aprovado"
       ? "Aprovado"
@@ -243,6 +245,39 @@ function DetalheOrcamentoConteudo() {
           </p>
         )}
 
+        {orcamento.clientes && (
+          <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
+            <h2 className="font-semibold text-[#1A1A1A] mb-3">Cliente</h2>
+            <div className="space-y-1 text-sm">
+              <p className="text-[#1A1A1A] font-medium">{orcamento.clientes.nome}</p>
+              {orcamento.clientes.telefone && (
+                <p className="text-[#5A5A5A]">
+                  <span className="text-[#8A8A8A]">Telefone:</span>{" "}
+                  {orcamento.clientes.telefone}
+                </p>
+              )}
+              {orcamento.clientes.documento && (
+                <p className="text-[#5A5A5A]">
+                  <span className="text-[#8A8A8A]">CPF/CNPJ:</span>{" "}
+                  {orcamento.clientes.documento}
+                </p>
+              )}
+              {orcamento.clientes.email && (
+                <p className="text-[#5A5A5A]">
+                  <span className="text-[#8A8A8A]">E-mail:</span>{" "}
+                  {orcamento.clientes.email}
+                </p>
+              )}
+              {orcamento.clientes.endereco && (
+                <p className="text-[#5A5A5A]">
+                  <span className="text-[#8A8A8A]">Endereço da obra:</span>{" "}
+                  {orcamento.clientes.endereco}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
+
         {(orcamento.escopo || orcamento.descricao) && (
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
             <h2 className="font-semibold text-[#1A1A1A] mb-2">Escopo do serviço</h2>
@@ -254,7 +289,6 @@ function DetalheOrcamentoConteudo() {
 
         <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
           <h2 className="font-semibold text-[#1A1A1A] mb-3">Itens</h2>
-
           {itens.length === 0 ? (
             <p className="text-sm text-[#5A5A5A]">Nenhum item cadastrado.</p>
           ) : (
@@ -278,16 +312,13 @@ function DetalheOrcamentoConteudo() {
               ))}
             </div>
           )}
-
           <div className="mt-4 pt-3 border-t border-[#F2EDE6] space-y-1">
             {Number(orcamento.desconto_valor || 0) > 0 && (
               <>
                 <div className="flex justify-between text-sm text-[#5A5A5A]">
                   <span>Subtotal</span>
                   <span>
-                    {moeda(
-                      itens.reduce((s, i) => s + Number(i.valor_total || 0), 0)
-                    )}
+                    {moeda(itens.reduce((s, i) => s + Number(i.valor_total || 0), 0))}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm text-[#C2410C]">
@@ -323,7 +354,7 @@ function DetalheOrcamentoConteudo() {
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
             <h2 className="font-semibold text-[#1A1A1A] mb-3">Registro fotográfico</h2>
             <div className="grid grid-cols-2 gap-3">
-              {imagens.map((img) => (
+              {imagens.map((img, idx) => (
                 <div
                   key={img.id}
                   className="border border-[#EDE7DF] rounded-lg overflow-hidden"
@@ -331,9 +362,12 @@ function DetalheOrcamentoConteudo() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={img.url}
-                    alt="Foto do serviço"
+                    alt={img.descricao || `Foto ${idx + 1}`}
                     className="w-full aspect-square object-cover"
                   />
+                  <p className="px-2 py-1.5 text-xs text-[#5A5A5A]">
+                    {img.descricao?.trim() || `Foto ${idx + 1}`}
+                  </p>
                 </div>
               ))}
             </div>
@@ -407,7 +441,7 @@ function DetalheOrcamentoConteudo() {
           <BotaoPdf
             dados={{
               titulo: orcamento.titulo,
-              cliente: orcamento.clientes?.nome || "Cliente",
+              cliente: orcamento.clientes || { nome: "Cliente" },
               data: dataBR(orcamento.created_at),
               escopo: orcamento.escopo || orcamento.descricao,
               valor_total: Number(orcamento.valor_total),
@@ -421,7 +455,7 @@ function DetalheOrcamentoConteudo() {
               itens: itens,
               desconto_tipo: (orcamento.desconto_tipo as "valor" | "percentual" | null) || null,
               desconto_valor: orcamento.desconto_valor,
-              fotos: imagens.map((i) => i.url),
+              fotos: imagens.map((i) => ({ url: i.url, descricao: i.descricao })),
             }}
           />
           <Link

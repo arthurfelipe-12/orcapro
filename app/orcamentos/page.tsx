@@ -13,6 +13,7 @@ type Item = {
   material_incluso: boolean;
   custo_material: string;
 };
+type Foto = { url: string; descricao: string };
 
 const itemVazio = (): Item => ({
   descricao: "",
@@ -38,7 +39,7 @@ type Rascunho = {
   garantia: string;
   descontoTipo: "valor" | "percentual";
   descontoValor: string;
-  fotos: string[];
+  fotos: Foto[];
   itens: Item[];
 };
 
@@ -47,6 +48,23 @@ function paraNumero(texto: string): number {
   const limpo = texto.replace(/\./g, "").replace(",", ".");
   const n = Number(limpo);
   return isNaN(n) ? 0 : n;
+}
+
+function leituraFotos(valor: unknown): Foto[] {
+  if (!Array.isArray(valor)) return [];
+  return valor
+    .map((bruto) => {
+      if (typeof bruto === "string") return { url: bruto, descricao: "" };
+      if (bruto && typeof (bruto as Foto).url === "string") {
+        const f = bruto as Partial<Foto>;
+        return {
+          url: f.url as string,
+          descricao: typeof f.descricao === "string" ? f.descricao : "",
+        };
+      }
+      return null;
+    })
+    .filter(Boolean) as Foto[];
 }
 
 function normalizarItens(valor: unknown): Item[] {
@@ -94,11 +112,10 @@ export default function NovoOrcamento() {
   const [garantia, setGarantia] = useState("");
   const [descontoTipo, setDescontoTipo] = useState<"valor" | "percentual">("valor");
   const [descontoValor, setDescontoValor] = useState("");
-  const [fotos, setFotos] = useState<string[]>([]);
+  const [fotos, setFotos] = useState<Foto[]>([]);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [itens, setItens] = useState<Item[]>([itemVazio()]);
 
-  // ---- Rascunho automático ----
   const [rascunhoPronto, setRascunhoPronto] = useState(false);
   const [temRascunho, setTemRascunho] = useState(false);
   const [salvoEm, setSalvoEm] = useState<string | null>(null);
@@ -107,7 +124,6 @@ export default function NovoOrcamento() {
     carregarClientes();
   }, []);
 
-  // Restaura o rascunho ao abrir a tela
   useEffect(() => {
     try {
       const bruto = localStorage.getItem(CHAVE_RASCUNHO);
@@ -128,8 +144,7 @@ export default function NovoOrcamento() {
         if (r.descontoTipo === "valor" || r.descontoTipo === "percentual")
           setDescontoTipo(r.descontoTipo);
         if (typeof r.descontoValor === "string") setDescontoValor(r.descontoValor);
-        if (Array.isArray(r.fotos))
-          setFotos(r.fotos.filter((f) => typeof f === "string"));
+        setFotos(leituraFotos(r.fotos));
         setItens(normalizarItens(r.itens));
         setTemRascunho(true);
       }
@@ -139,7 +154,6 @@ export default function NovoOrcamento() {
     setRascunhoPronto(true);
   }, []);
 
-  // Grava o rascunho 0,5s depois da última alteração
   useEffect(() => {
     if (!rascunhoPronto) return;
 
@@ -155,7 +169,9 @@ export default function NovoOrcamento() {
       custoDeslocamento.trim() !== "" ||
       custoIndireto.trim() !== "" ||
       fotos.length > 0 ||
-      itens.some((i) => i.descricao.trim() !== "" || i.valor_unitario.trim() !== "");
+      itens.some(
+        (i) => i.descricao.trim() !== "" || i.valor_unitario.trim() !== ""
+      );
 
     const timer = setTimeout(() => {
       try {
@@ -246,7 +262,6 @@ export default function NovoOrcamento() {
     setClientes(data || []);
   }
 
-  // ---- Cálculos ----
   const totalItens = itens.reduce(
     (s, i) => s + paraNumero(i.quantidade) * paraNumero(i.valor_unitario),
     0
@@ -271,7 +286,6 @@ export default function NovoOrcamento() {
   const margemReal = totalComDesconto > 0 ? (lucro / totalComDesconto) * 100 : 0;
   const margemBaixa = totalComDesconto > 0 && margemReal < 20;
 
-  // ---- Handlers ----
   function atualizarItem(
     index: number,
     campo: keyof Item,
@@ -306,7 +320,7 @@ export default function NovoOrcamento() {
       router.push("/login");
       return;
     }
-    const novas: string[] = [];
+    const novas: Foto[] = [];
     for (const arquivo of arquivos) {
       if (!arquivo.type.startsWith("image/")) {
         setErro("Todos os arquivos precisam ser imagens.");
@@ -331,7 +345,7 @@ export default function NovoOrcamento() {
         return;
       }
       const { data: publica } = supabase.storage.from("logos").getPublicUrl(caminho);
-      novas.push(publica.publicUrl);
+      novas.push({ url: publica.publicUrl, descricao: "" });
     }
     setFotos([...fotos, ...novas]);
     setEnviandoFoto(false);
@@ -339,7 +353,13 @@ export default function NovoOrcamento() {
   }
 
   function removerFoto(url: string) {
-    setFotos(fotos.filter((f) => f !== url));
+    setFotos(fotos.filter((f) => f.url !== url));
+  }
+
+  function atualizarDescricaoFoto(url: string, descricao: string) {
+    setFotos((lista) =>
+      lista.map((f) => (f.url === url ? { ...f, descricao } : f))
+    );
   }
 
   async function salvar(e: React.FormEvent) {
@@ -435,9 +455,10 @@ export default function NovoOrcamento() {
       const { error: erroFotos } = await supabase
         .from("orcamento_imagens")
         .insert(
-          fotos.map((url, idx) => ({
+          fotos.map((foto, idx) => ({
             orcamento_id: orc.id,
-            url,
+            url: foto.url,
+            descricao: foto.descricao.trim() || null,
             ordem: idx,
           }))
         );
@@ -448,7 +469,6 @@ export default function NovoOrcamento() {
       }
     }
 
-    // Orçamento salvo: o rascunho não é mais necessário
     localStorage.removeItem(CHAVE_RASCUNHO);
     setTemRascunho(false);
     setSalvoEm(null);
@@ -506,7 +526,6 @@ export default function NovoOrcamento() {
         </div>
 
         <form onSubmit={salvar} className="space-y-5">
-          {/* 1. DADOS DO SERVIÇO */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -559,7 +578,7 @@ export default function NovoOrcamento() {
                     </p>
                   ) : (
                     <p className="text-xs text-[#5A5A5A] mt-1">
-                      Obrigatório. O nome vai no PDF.
+                      Obrigatório. Os dados do cadastro vão no PDF.
                     </p>
                   )}
                 </div>
@@ -598,7 +617,6 @@ export default function NovoOrcamento() {
             </div>
           </section>
 
-          {/* 2. ITENS */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -743,7 +761,6 @@ export default function NovoOrcamento() {
             </div>
           </section>
 
-          {/* 3. CUSTOS INTERNOS */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -806,7 +823,6 @@ export default function NovoOrcamento() {
             </div>
           </section>
 
-          {/* 4. RESULTADO */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -908,7 +924,6 @@ export default function NovoOrcamento() {
             )}
           </section>
 
-          {/* 5. CONDIÇÕES */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -968,7 +983,6 @@ export default function NovoOrcamento() {
             </div>
           </section>
 
-          {/* 6. FOTOS */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -977,27 +991,41 @@ export default function NovoOrcamento() {
               <h2 className="font-semibold text-[#1A1A1A]">Fotos do serviço</h2>
             </div>
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
-              Até 4 fotos. Aparecem no fim do PDF, abaixo das assinaturas.
+              Até 4 fotos. A descrição de cada uma sai embaixo da imagem no PDF.
             </p>
             <div className="grid grid-cols-2 gap-3">
-              {fotos.map((url) => (
+              {fotos.map((foto, idx) => (
                 <div
-                  key={url}
-                  className="relative border border-[#EDE7DF] rounded-lg overflow-hidden"
+                  key={foto.url}
+                  className="border border-[#EDE7DF] rounded-lg overflow-hidden"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={url}
-                    alt="Foto do serviço"
-                    className="w-full aspect-square object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removerFoto(url)}
-                    className="absolute top-2 right-2 bg-white/90 text-xs text-[#5A5A5A] px-2 py-1 rounded hover:text-red-600"
-                  >
-                    Remover
-                  </button>
+                  <div className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={foto.url}
+                      alt={`Foto ${idx + 1}`}
+                      className="w-full aspect-square object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removerFoto(foto.url)}
+                      className="absolute top-2 right-2 bg-white/90 text-xs text-[#5A5A5A] px-2 py-1 rounded hover:text-red-600"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                  <div className="p-2">
+                    <input
+                      type="text"
+                      value={foto.descricao}
+                      onChange={(e) =>
+                        atualizarDescricaoFoto(foto.url, e.target.value)
+                      }
+                      placeholder={`Descrição da foto ${idx + 1}`}
+                      maxLength={80}
+                      className="w-full border border-[#D9D2C8] rounded-md px-2 py-1.5 text-xs text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
+                    />
+                  </div>
                 </div>
               ))}
               {fotos.length < 4 && (

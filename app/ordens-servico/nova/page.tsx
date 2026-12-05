@@ -5,18 +5,39 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { supabase } from "@/lib/supabase";
 
+type ClienteDados = {
+  id: string;
+  nome: string;
+  telefone: string | null;
+  documento: string | null;
+  endereco: string | null;
+};
+
+type ClienteFinal = {
+  id: string | null;
+  nome: string;
+  telefone: string | null;
+  documento: string | null;
+  endereco: string | null;
+};
+
 type Orcamento = {
   id: string;
   titulo: string;
   valor_total: number;
-  clientes: { nome: string } | null;
+  clientes: ClienteDados | null;
 };
+
+type Foto = { url: string; descricao: string };
 
 const CHAVE_RASCUNHO = "orcapro:os-nova";
 
 type Rascunho = {
   orcamentoId: string;
   titulo: string;
+  usarClienteDoOrcamento: boolean;
+  modoCliente: "cadastrado" | "avulso";
+  clienteId: string;
   clienteNome: string;
   clienteTelefone: string;
   clienteDocumento: string;
@@ -28,7 +49,7 @@ type Rascunho = {
   descontoValor: string;
   prazoExtra: string;
   formaPagamento: string;
-  fotos: string[];
+  fotos: Foto[];
 };
 
 function paraNumero(texto: string): number {
@@ -38,6 +59,23 @@ function paraNumero(texto: string): number {
   return isNaN(n) ? 0 : n;
 }
 
+function leituraFotos(valor: unknown): Foto[] {
+  if (!Array.isArray(valor)) return [];
+  return valor
+    .map((bruto) => {
+      if (typeof bruto === "string") return { url: bruto, descricao: "" };
+      if (bruto && typeof (bruto as Foto).url === "string") {
+        const f = bruto as Partial<Foto>;
+        return {
+          url: f.url as string,
+          descricao: typeof f.descricao === "string" ? f.descricao : "",
+        };
+      }
+      return null;
+    })
+    .filter(Boolean) as Foto[];
+}
+
 function NovaOsConteudo() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -45,12 +83,18 @@ function NovaOsConteudo() {
   const restaurado = useRef(false);
 
   const [orcamentos, setOrcamentos] = useState<Orcamento[]>([]);
+  const [clientes, setClientes] = useState<ClienteDados[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
 
   const [orcamentoId, setOrcamentoId] = useState("");
   const [titulo, setTitulo] = useState("");
 
+  const [usarClienteDoOrcamento, setUsarClienteDoOrcamento] = useState(true);
+  const [modoCliente, setModoCliente] = useState<"cadastrado" | "avulso">(
+    "cadastrado"
+  );
+  const [clienteId, setClienteId] = useState("");
   const [clienteNome, setClienteNome] = useState("");
   const [clienteTelefone, setClienteTelefone] = useState("");
   const [clienteDocumento, setClienteDocumento] = useState("");
@@ -63,10 +107,9 @@ function NovaOsConteudo() {
   const [descontoValor, setDescontoValor] = useState("");
   const [prazoExtra, setPrazoExtra] = useState("");
   const [formaPagamento, setFormaPagamento] = useState("");
-  const [fotos, setFotos] = useState<string[]>([]);
+  const [fotos, setFotos] = useState<Foto[]>([]);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
 
-  // ---- Rascunho automático ----
   const [rascunhoPronto, setRascunhoPronto] = useState(false);
   const [temRascunho, setTemRascunho] = useState(false);
   const [salvoEm, setSalvoEm] = useState<string | null>(null);
@@ -75,7 +118,7 @@ function NovaOsConteudo() {
     if (restaurado.current) return;
     restaurado.current = true;
 
-    carregarOrcamentos();
+    carregarDados();
 
     try {
       const bruto = localStorage.getItem(CHAVE_RASCUNHO);
@@ -83,6 +126,11 @@ function NovaOsConteudo() {
         const r = JSON.parse(bruto) as Partial<Rascunho>;
         if (typeof r.orcamentoId === "string") setOrcamentoId(r.orcamentoId);
         if (typeof r.titulo === "string") setTitulo(r.titulo);
+        if (typeof r.usarClienteDoOrcamento === "boolean")
+          setUsarClienteDoOrcamento(r.usarClienteDoOrcamento);
+        if (r.modoCliente === "cadastrado" || r.modoCliente === "avulso")
+          setModoCliente(r.modoCliente);
+        if (typeof r.clienteId === "string") setClienteId(r.clienteId);
         if (typeof r.clienteNome === "string") setClienteNome(r.clienteNome);
         if (typeof r.clienteTelefone === "string")
           setClienteTelefone(r.clienteTelefone);
@@ -100,28 +148,29 @@ function NovaOsConteudo() {
         if (typeof r.prazoExtra === "string") setPrazoExtra(r.prazoExtra);
         if (typeof r.formaPagamento === "string")
           setFormaPagamento(r.formaPagamento);
-        if (Array.isArray(r.fotos))
-          setFotos(r.fotos.filter((f) => typeof f === "string"));
+        setFotos(leituraFotos(r.fotos));
         setTemRascunho(true);
       }
     } catch {
       localStorage.removeItem(CHAVE_RASCUNHO);
     }
 
-    // quem veio pelo botão de um orçamento tem prioridade
     const idDaUrl = searchParams.get("orcamento");
-    if (idDaUrl) setOrcamentoId(idDaUrl);
+    if (idDaUrl) {
+      setOrcamentoId(idDaUrl);
+      setUsarClienteDoOrcamento(true);
+    }
 
     setRascunhoPronto(true);
   }, [searchParams]);
 
-  // Grava o rascunho 0,5s depois da última alteração
   useEffect(() => {
     if (!rascunhoPronto) return;
 
     const temConteudo =
       orcamentoId.trim() !== "" ||
       titulo.trim() !== "" ||
+      clienteId.trim() !== "" ||
       clienteNome.trim() !== "" ||
       clienteTelefone.trim() !== "" ||
       clienteDocumento.trim() !== "" ||
@@ -145,6 +194,9 @@ function NovaOsConteudo() {
         const dados: Rascunho = {
           orcamentoId,
           titulo,
+          usarClienteDoOrcamento,
+          modoCliente,
+          clienteId,
           clienteNome,
           clienteTelefone,
           clienteDocumento,
@@ -174,6 +226,9 @@ function NovaOsConteudo() {
     rascunhoPronto,
     orcamentoId,
     titulo,
+    usarClienteDoOrcamento,
+    modoCliente,
+    clienteId,
     clienteNome,
     clienteTelefone,
     clienteDocumento,
@@ -193,6 +248,9 @@ function NovaOsConteudo() {
     localStorage.removeItem(CHAVE_RASCUNHO);
     setOrcamentoId("");
     setTitulo("");
+    setUsarClienteDoOrcamento(true);
+    setModoCliente("cadastrado");
+    setClienteId("");
     setClienteNome("");
     setClienteTelefone("");
     setClienteDocumento("");
@@ -210,21 +268,60 @@ function NovaOsConteudo() {
     setErro("");
   }
 
-  async function carregarOrcamentos() {
+  async function carregarDados() {
     const { data: sessao } = await supabase.auth.getSession();
     if (!sessao.session) {
       router.push("/login");
       return;
     }
-    const { data } = await supabase
+    const { data: orcs } = await supabase
       .from("orcamentos")
-      .select("id, titulo, valor_total, clientes(nome)")
+      .select(
+        "id, titulo, valor_total, clientes(id, nome, telefone, documento, endereco)"
+      )
       .order("created_at", { ascending: false });
-    setOrcamentos((data as unknown as Orcamento[]) || []);
+    setOrcamentos((orcs as unknown as Orcamento[]) || []);
+
+    const { data: clis } = await supabase
+      .from("clientes")
+      .select("id, nome, telefone, documento, endereco")
+      .order("nome");
+    setClientes((clis as unknown as ClienteDados[]) || []);
   }
 
   const vinculado = orcamentoId !== "";
   const orcamentoEscolhido = orcamentos.find((o) => o.id === orcamentoId);
+  const clienteDoOrcamento = orcamentoEscolhido?.clientes ?? null;
+  const usarDoOrcamento =
+    vinculado && !!clienteDoOrcamento && usarClienteDoOrcamento;
+  const clienteEscolhido = clientes.find((c) => c.id === clienteId);
+
+  const clienteFinal: ClienteFinal | null =
+    usarDoOrcamento && clienteDoOrcamento
+      ? {
+          id: clienteDoOrcamento.id,
+          nome: clienteDoOrcamento.nome,
+          telefone: clienteDoOrcamento.telefone,
+          documento: clienteDoOrcamento.documento,
+          endereco: clienteDoOrcamento.endereco,
+        }
+      : modoCliente === "cadastrado" && clienteEscolhido
+      ? {
+          id: clienteEscolhido.id,
+          nome: clienteEscolhido.nome,
+          telefone: clienteEscolhido.telefone,
+          documento: clienteEscolhido.documento,
+          endereco: clienteEscolhido.endereco,
+        }
+      : modoCliente === "avulso" && clienteNome.trim()
+      ? {
+          id: null,
+          nome: clienteNome.trim(),
+          telefone: clienteTelefone.trim() || null,
+          documento: clienteDocumento.trim() || null,
+          endereco: clienteEndereco.trim() || null,
+        }
+      : null;
 
   const bruto = paraNumero(valorExtra);
   const descontoAplicado =
@@ -248,7 +345,7 @@ function NovaOsConteudo() {
       router.push("/login");
       return;
     }
-    const novas: string[] = [];
+    const novas: Foto[] = [];
     for (const arquivo of arquivos) {
       if (!arquivo.type.startsWith("image/")) {
         setErro("Todos os arquivos precisam ser imagens.");
@@ -272,10 +369,8 @@ function NovaOsConteudo() {
         setEnviandoFoto(false);
         return;
       }
-      const { data: publica } = supabase.storage
-        .from("logos")
-        .getPublicUrl(caminho);
-      novas.push(publica.publicUrl);
+      const { data: publica } = supabase.storage.from("logos").getPublicUrl(caminho);
+      novas.push({ url: publica.publicUrl, descricao: "" });
     }
     setFotos([...fotos, ...novas]);
     setEnviandoFoto(false);
@@ -283,7 +378,13 @@ function NovaOsConteudo() {
   }
 
   function removerFoto(url: string) {
-    setFotos(fotos.filter((f) => f !== url));
+    setFotos(fotos.filter((f) => f.url !== url));
+  }
+
+  function atualizarDescricaoFoto(url: string, descricao: string) {
+    setFotos((lista) =>
+      lista.map((f) => (f.url === url ? { ...f, descricao } : f))
+    );
   }
 
   async function salvar(e: React.FormEvent) {
@@ -294,8 +395,12 @@ function NovaOsConteudo() {
       setErro("Preencha o título da ordem de serviço.");
       return;
     }
-    if (!vinculado && !clienteNome.trim()) {
-      setErro("Informe o nome do cliente ou vincule a OS a um orçamento.");
+    if (!clienteFinal) {
+      setErro(
+        modoCliente === "cadastrado"
+          ? "Selecione o cliente no cadastro ou use a opção sem cadastro."
+          : "Informe o nome do cliente sem cadastro."
+      );
       return;
     }
     if (!contratempo.trim()) {
@@ -337,10 +442,11 @@ function NovaOsConteudo() {
         numero: Number(numeroData) || 1,
         ano: new Date().getFullYear(),
         titulo: titulo.trim(),
-        cliente_nome: vinculado ? null : clienteNome.trim(),
-        cliente_telefone: vinculado ? null : clienteTelefone.trim() || null,
-        cliente_documento: vinculado ? null : clienteDocumento.trim() || null,
-        cliente_endereco: vinculado ? null : clienteEndereco.trim() || null,
+        cliente_id: clienteFinal.id,
+        cliente_nome: clienteFinal.nome,
+        cliente_telefone: clienteFinal.telefone,
+        cliente_documento: clienteFinal.documento,
+        cliente_endereco: clienteFinal.endereco,
         contratempo: contratempo.trim(),
         servico_extra: servicoExtra.trim(),
         valor_extra: Number(bruto.toFixed(2)),
@@ -363,9 +469,10 @@ function NovaOsConteudo() {
       const { error: erroFotos } = await supabase
         .from("ordem_servico_imagens")
         .insert(
-          fotos.map((url, idx) => ({
+          fotos.map((foto, idx) => ({
             ordem_servico_id: os.id,
-            url,
+            url: foto.url,
+            descricao: foto.descricao.trim() || null,
             ordem: idx,
           }))
         );
@@ -376,7 +483,6 @@ function NovaOsConteudo() {
       }
     }
 
-    // OS salva: o rascunho não serve mais
     localStorage.removeItem(CHAVE_RASCUNHO);
     setTemRascunho(false);
     setSalvoEm(null);
@@ -436,7 +542,6 @@ function NovaOsConteudo() {
         </div>
 
         <form onSubmit={salvar} className="space-y-5">
-          {/* 1. ORIGEM E CLIENTE */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -445,7 +550,7 @@ function NovaOsConteudo() {
               <h2 className="font-semibold text-[#1A1A1A]">Orçamento e cliente</h2>
             </div>
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
-              Veio de um orçamento? Selecione. Caso contrário, informe o cliente abaixo.
+              A OS pode vir de um orçamento ou ser criada direto para um cliente.
             </p>
             <div className="space-y-4">
               <div>
@@ -454,7 +559,10 @@ function NovaOsConteudo() {
                 </label>
                 <select
                   value={orcamentoId}
-                  onChange={(e) => setOrcamentoId(e.target.value)}
+                  onChange={(e) => {
+                    setOrcamentoId(e.target.value);
+                    setUsarClienteDoOrcamento(true);
+                  }}
                   className={campo}
                 >
                   <option value="">Sem vínculo com orçamento</option>
@@ -469,74 +577,201 @@ function NovaOsConteudo() {
                 </p>
               </div>
 
-              {vinculado ? (
-                <div className="bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2.5">
+              {usarDoOrcamento && clienteDoOrcamento ? (
+                <div className="bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2.5 space-y-1">
                   <p className="text-xs text-[#5A5A5A]">
-                    Cliente desta OS
+                    Cliente desta OS (vem do orçamento)
                   </p>
                   <p className="text-sm font-medium text-[#1A1A1A]">
-                    {orcamentoEscolhido?.clientes?.nome || "Orçamento sem cliente cadastrado"}
+                    {clienteDoOrcamento.nome}
                   </p>
+                  <p className="text-xs text-[#5A5A5A]">
+                    {[
+                      clienteDoOrcamento.telefone,
+                      clienteDoOrcamento.documento,
+                      clienteDoOrcamento.endereco,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Cadastro sem telefone, CPF ou endereço"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setUsarClienteDoOrcamento(false)}
+                    className="text-xs font-medium text-[#C2410C] hover:underline pt-1"
+                  >
+                    Trocar cliente
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3 border-t border-[#F2EDE6] pt-4">
-                  <p className="text-xs font-semibold text-[#1A1A1A]">
-                    Cliente sem orçamento
-                  </p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
-                        Nome do cliente *
-                      </label>
-                      <input
-                        type="text"
-                        value={clienteNome}
-                        onChange={(e) => setClienteNome(e.target.value)}
-                        placeholder="Ex: Marta Ribeiro"
-                        className={campo}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
-                        Telefone
-                      </label>
-                      <input
-                        type="text"
-                        value={clienteTelefone}
-                        onChange={(e) => setClienteTelefone(e.target.value)}
-                        placeholder="(11) 99999-9999"
-                        className={campo}
-                      />
-                    </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-xs font-semibold text-[#1A1A1A]">
+                      Cliente da OS
+                    </p>
+                    {vinculado && clienteDoOrcamento && (
+                      <button
+                        type="button"
+                        onClick={() => setUsarClienteDoOrcamento(true)}
+                        className="text-xs text-[#C2410C] hover:underline"
+                      >
+                        Usar o cliente do orçamento
+                      </button>
+                    )}
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
-                        CPF/CNPJ
-                      </label>
-                      <input
-                        type="text"
-                        value={clienteDocumento}
-                        onChange={(e) => setClienteDocumento(e.target.value)}
-                        className={campo}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
-                        Endereço da obra
-                      </label>
-                      <input
-                        type="text"
-                        value={clienteEndereco}
-                        onChange={(e) => setClienteEndereco(e.target.value)}
-                        placeholder="Rua, número, bairro"
-                        className={campo}
-                      />
-                    </div>
+
+                  {vinculado && !clienteDoOrcamento && (
+                    <p className="text-xs text-[#C2410C] bg-[#FDF0E8] border border-[#F0D9C8] rounded-lg px-3 py-2">
+                      Este orçamento foi criado sem cliente. Escolha abaixo quem é o cliente da OS.
+                    </p>
+                  )}
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setModoCliente("cadastrado")}
+                      className={`flex-1 text-sm font-medium py-2 rounded-lg border transition ${
+                        modoCliente === "cadastrado"
+                          ? "bg-[#FDF0E8] border-[#C2410C] text-[#C2410C]"
+                          : "bg-white border-[#D9D2C8] text-[#5A5A5A] hover:border-[#C2410C]"
+                      }`}
+                    >
+                      Cliente cadastrado
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModoCliente("avulso")}
+                      className={`flex-1 text-sm font-medium py-2 rounded-lg border transition ${
+                        modoCliente === "avulso"
+                          ? "bg-[#FDF0E8] border-[#C2410C] text-[#C2410C]"
+                          : "bg-white border-[#D9D2C8] text-[#5A5A5A] hover:border-[#C2410C]"
+                      }`}
+                    >
+                      Cliente sem cadastro
+                    </button>
                   </div>
-                  <p className="text-xs text-[#5A5A5A]">
-                    Nome é obrigatório. Os demais aparecem no PDF se você preencher.
-                  </p>
+
+                  {modoCliente === "cadastrado" ? (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                          Selecione o cliente *
+                        </label>
+                        <select
+                          value={clienteId}
+                          onChange={(e) => setClienteId(e.target.value)}
+                          className={campo}
+                        >
+                          <option value="">Selecione o cliente</option>
+                          {clientes.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.nome}
+                              {c.telefone ? ` — ${c.telefone}` : ""}
+                            </option>
+                          ))}
+                        </select>
+                        {clientes.length === 0 ? (
+                          <p className="text-xs text-[#C2410C] mt-1">
+                            Nenhum cliente cadastrado.{" "}
+                            <Link href="/clientes" className="underline font-medium">
+                              Cadastrar cliente
+                            </Link>
+                          </p>
+                        ) : (
+                          <p className="text-xs text-[#5A5A5A] mt-1">
+                            Os dados vêm do cadastro. Não precisa digitar de novo.
+                          </p>
+                        )}
+                      </div>
+
+                      {clienteEscolhido && (
+                        <div className="bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2.5 space-y-1">
+                          <p className="text-xs text-[#5A5A5A]">
+                            Dados que vão no PDF
+                          </p>
+                          <p className="text-sm font-medium text-[#1A1A1A]">
+                            {clienteEscolhido.nome}
+                          </p>
+                          <p className="text-xs text-[#5A5A5A]">
+                            {[
+                              clienteEscolhido.telefone,
+                              clienteEscolhido.documento,
+                              clienteEscolhido.endereco,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") ||
+                              "Cadastro sem telefone, CPF ou endereço"}
+                          </p>
+                          {(!clienteEscolhido.telefone ||
+                            !clienteEscolhido.endereco) && (
+                            <p className="text-xs text-[#C2410C]">
+                              Complete o cadastro em{" "}
+                              <Link href="/clientes" className="underline font-medium">
+                                Clientes
+                              </Link>{" "}
+                              para o PDF sair completo.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                            Nome do cliente *
+                          </label>
+                          <input
+                            type="text"
+                            value={clienteNome}
+                            onChange={(e) => setClienteNome(e.target.value)}
+                            placeholder="Ex: Marta Ribeiro"
+                            className={campo}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                            Telefone
+                          </label>
+                          <input
+                            type="text"
+                            value={clienteTelefone}
+                            onChange={(e) => setClienteTelefone(e.target.value)}
+                            placeholder="(11) 99999-9999"
+                            className={campo}
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                            CPF/CNPJ
+                          </label>
+                          <input
+                            type="text"
+                            value={clienteDocumento}
+                            onChange={(e) => setClienteDocumento(e.target.value)}
+                            className={campo}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                            Endereço da obra
+                          </label>
+                          <input
+                            type="text"
+                            value={clienteEndereco}
+                            onChange={(e) => setClienteEndereco(e.target.value)}
+                            placeholder="Rua, número, bairro"
+                            className={campo}
+                          />
+                        </div>
+                      </div>
+                      <p className="text-xs text-[#5A5A5A]">
+                        Para o cliente que nunca foi cadastrado. Se for cliente fixo, use a opção cadastrado.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -558,7 +793,6 @@ function NovaOsConteudo() {
             </div>
           </section>
 
-          {/* 2. CONTRATEMPO */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -586,7 +820,6 @@ function NovaOsConteudo() {
             </div>
           </section>
 
-          {/* 3. SERVIÇO EXTRA */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -614,7 +847,6 @@ function NovaOsConteudo() {
             </div>
           </section>
 
-          {/* 4. VALORES */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -690,7 +922,6 @@ function NovaOsConteudo() {
             </div>
           </section>
 
-          {/* 5. CONDIÇÕES */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -735,7 +966,6 @@ function NovaOsConteudo() {
             </div>
           </section>
 
-          {/* 6. FOTOS */}
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
             <div className="flex items-baseline gap-2 mb-1">
               <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -744,27 +974,41 @@ function NovaOsConteudo() {
               <h2 className="font-semibold text-[#1A1A1A]">Fotos do contratempo</h2>
             </div>
             <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
-              Até 4 fotos. Aparecem numa página separada no PDF.
+              Até 4 fotos. A descrição de cada uma sai embaixo da imagem no PDF.
             </p>
             <div className="grid grid-cols-2 gap-3">
-              {fotos.map((url) => (
+              {fotos.map((foto, idx) => (
                 <div
-                  key={url}
-                  className="relative border border-[#EDE7DF] rounded-lg overflow-hidden"
+                  key={foto.url}
+                  className="border border-[#EDE7DF] rounded-lg overflow-hidden"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={url}
-                    alt="Foto do contratempo"
-                    className="w-full aspect-square object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removerFoto(url)}
-                    className="absolute top-2 right-2 bg-white/90 text-xs text-[#5A5A5A] px-2 py-1 rounded hover:text-red-600"
-                  >
-                    Remover
-                  </button>
+                  <div className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={foto.url}
+                      alt={`Foto ${idx + 1}`}
+                      className="w-full aspect-square object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removerFoto(foto.url)}
+                      className="absolute top-2 right-2 bg-white/90 text-xs text-[#5A5A5A] px-2 py-1 rounded hover:text-red-600"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                  <div className="p-2">
+                    <input
+                      type="text"
+                      value={foto.descricao}
+                      onChange={(e) =>
+                        atualizarDescricaoFoto(foto.url, e.target.value)
+                      }
+                      placeholder={`Descrição da foto ${idx + 1}`}
+                      maxLength={80}
+                      className="w-full border border-[#D9D2C8] rounded-md px-2 py-1.5 text-xs text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
+                    />
+                  </div>
                 </div>
               ))}
               {fotos.length < 4 && (
