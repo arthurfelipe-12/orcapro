@@ -52,6 +52,11 @@ function DetalheOsConteudo() {
     nome: "Minha empresa",
     logo: null as string | null,
     assinatura: null as string | null,
+    telefone: null as string | null,
+    documento: null as string | null,
+    email: null as string | null,
+    endereco: null as string | null,
+    site: null as string | null,
   });
 
   useEffect(() => {
@@ -97,7 +102,9 @@ function DetalheOsConteudo() {
   async function carregarEmpresa() {
     const { data } = await supabase
       .from("configuracoes")
-      .select("nome_empresa, logo_url, assinatura_url")
+      .select(
+        "nome_empresa, logo_url, assinatura_url, telefone, documento, email_empresa, endereco, site"
+      )
       .maybeSingle();
 
     if (data) {
@@ -105,6 +112,11 @@ function DetalheOsConteudo() {
         nome: data.nome_empresa || "Minha empresa",
         logo: data.logo_url || null,
         assinatura: data.assinatura_url || null,
+        telefone: data.telefone || null,
+        documento: data.documento || null,
+        email: data.email_empresa || null,
+        endereco: data.endereco || null,
+        site: data.site || null,
       });
     }
   }
@@ -388,6 +400,13 @@ function DetalheOsConteudo() {
               prazoExtra: os.prazo_extra,
               formaPagamento: os.forma_pagamento,
               empresa: empresa.nome,
+              empresaInfo: {
+                telefone: empresa.telefone,
+                documento: empresa.documento,
+                email: empresa.email,
+                endereco: empresa.endereco,
+                site: empresa.site,
+              },
               logoUrl: empresa.logo,
               assinaturaUrl: empresa.assinatura,
               fotos: imagens.map((i) => ({ url: i.url, descricao: i.descricao })),
