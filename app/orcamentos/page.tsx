@@ -427,11 +427,13 @@ export default function NovoOrcamento() {
     };
 
     async function inserir(comTipo: boolean) {
+      const payload: Record<string, unknown> = comTipo
+        ? { ...dadosBase, tipo: ehPre ? "pre" : "orcamento" }
+        : dadosBase;
+
       return supabase
         .from("orcamentos")
-        .insert(
-          comTipo ? { ...dadosBase, tipo: ehPre ? "pre" : "orcamento" } : dadosBase
-        )
+        .insert(payload as never)
         .select()
         .single();
     }
