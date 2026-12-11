@@ -95,6 +95,7 @@ function DetalheOrcamentoConteudo() {
       setCarregando(false);
       return;
     }
+
     setOrcamento(orc as unknown as Orcamento);
 
     const { data: itensData } = await supabase
@@ -104,6 +105,7 @@ function DetalheOrcamentoConteudo() {
       )
       .eq("orcamento_id", id)
       .order("ordem");
+
     setItens((itensData as Item[]) || []);
 
     const { data: imagensData } = await supabase
@@ -111,8 +113,8 @@ function DetalheOrcamentoConteudo() {
       .select("id, url, ordem, descricao")
       .eq("orcamento_id", id)
       .order("ordem");
-    setImagens((imagensData as Imagem[]) || []);
 
+    setImagens((imagensData as Imagem[]) || []);
     setCarregando(false);
   }
 
@@ -121,6 +123,7 @@ function DetalheOrcamentoConteudo() {
       .from("configuracoes")
       .select("nome_empresa, logo_url, assinatura_url")
       .maybeSingle();
+
     if (data) {
       setEmpresa({
         nome: data.nome_empresa || "Minha empresa",
@@ -136,6 +139,7 @@ function DetalheOrcamentoConteudo() {
       .from("orcamentos")
       .update({ status: novo })
       .eq("id", orcamento.id);
+
     if (error) {
       setErro(error.message);
       return;
@@ -146,10 +150,12 @@ function DetalheOrcamentoConteudo() {
   async function excluir() {
     if (!orcamento) return;
     if (!confirm("Excluir este orçamento? Essa ação não pode ser desfeita.")) return;
+
     setExcluindo(true);
     await supabase.from("itens_orcamento").delete().eq("orcamento_id", orcamento.id);
     await supabase.from("orcamento_imagens").delete().eq("orcamento_id", orcamento.id);
     const { error } = await supabase.from("orcamentos").delete().eq("id", orcamento.id);
+
     if (error) {
       setExcluindo(false);
       setErro(error.message);
@@ -160,6 +166,7 @@ function DetalheOrcamentoConteudo() {
 
   const moeda = (v: number) =>
     Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
   const dataBR = (iso: string) =>
     new Date(iso).toLocaleDateString("pt-BR", {
       day: "2-digit",
@@ -170,7 +177,7 @@ function DetalheOrcamentoConteudo() {
   if (carregando) {
     return (
       <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
-        <p className="text-sm text-[#5A5A5A]">Carregando...</p>
+        <p className="text-base text-[#5A5A5A]">Carregando...</p>
       </div>
     );
   }
@@ -179,10 +186,10 @@ function DetalheOrcamentoConteudo() {
     return (
       <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
         <div className="text-center">
-          <p className="text-[#1A1A1A] font-medium mb-3">
+          <p className="text-base text-[#1A1A1A] font-medium mb-3">
             {erro || "Orçamento não encontrado."}
           </p>
-          <Link href="/orcamentos/lista" className="text-sm text-[#C2410C] hover:underline">
+          <Link href="/orcamentos/lista" className="text-base text-[#C2410C] hover:underline">
             Voltar para a lista
           </Link>
         </div>
@@ -201,6 +208,7 @@ function DetalheOrcamentoConteudo() {
       : orcamento.status === "recusado"
       ? "bg-red-50 text-red-700 border-red-200"
       : "bg-amber-50 text-amber-700 border-amber-200";
+
   const statusRotulo =
     orcamento.status === "aprovado"
       ? "Aprovado"
@@ -208,19 +216,24 @@ function DetalheOrcamentoConteudo() {
       ? "Recusado"
       : "Pendente";
 
+  const subtotalItens = itens.reduce((s, i) => s + Number(i.valor_total || 0), 0);
+
   return (
     <div className="min-h-screen bg-[#FDFBF8]">
       <header className="bg-white border-b border-[#EDE7DF]">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#C2410C] flex items-center justify-center">
-              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-[#C2410C] flex items-center justify-center">
+              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
             </div>
-            <span className="text-lg font-bold text-[#1A1A1A]">OrçaPro</span>
+            <span className="text-xl font-bold text-[#1A1A1A]">OrçaPro</span>
           </Link>
-          <Link href="/orcamentos/lista" className="text-sm text-[#5A5A5A] hover:text-[#C2410C]">
+          <Link
+            href="/orcamentos/lista"
+            className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C]"
+          >
             Voltar para a lista
           </Link>
         </div>
@@ -230,26 +243,26 @@ function DetalheOrcamentoConteudo() {
         <div className="flex items-start justify-between gap-4 mb-6">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">{orcamento.titulo}</h1>
-            <p className="text-sm text-[#5A5A5A]">
+            <p className="text-base text-[#5A5A5A]">
               {orcamento.clientes?.nome || "Sem cliente"} · {dataBR(orcamento.created_at)}
             </p>
           </div>
-          <span className={`text-xs font-medium px-3 py-1 rounded-full border shrink-0 ${statusCor}`}>
+          <span className={`text-sm font-medium px-3 py-1 rounded-full border shrink-0 ${statusCor}`}>
             {statusRotulo}
           </span>
         </div>
 
         {erro && (
-          <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5 mb-4">
+          <p className="text-base text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5 mb-4">
             {erro}
           </p>
         )}
 
         {orcamento.clientes && (
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-            <h2 className="font-semibold text-[#1A1A1A] mb-3">Cliente</h2>
-            <div className="space-y-1 text-sm">
-              <p className="text-[#1A1A1A] font-medium">{orcamento.clientes.nome}</p>
+            <h2 className="text-lg font-semibold text-[#1A1A1A] mb-3">Cliente</h2>
+            <div className="space-y-1 text-base">
+              <p className="text-[#1A1A1A] font-semibold">{orcamento.clientes.nome}</p>
               {orcamento.clientes.telefone && (
                 <p className="text-[#5A5A5A]">
                   <span className="text-[#8A8A8A]">Telefone:</span>{" "}
@@ -280,17 +293,17 @@ function DetalheOrcamentoConteudo() {
 
         {(orcamento.escopo || orcamento.descricao) && (
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-            <h2 className="font-semibold text-[#1A1A1A] mb-2">Escopo do serviço</h2>
-            <p className="text-sm text-[#5A5A5A] whitespace-pre-wrap">
+            <h2 className="text-lg font-semibold text-[#1A1A1A] mb-2">Escopo do serviço</h2>
+            <p className="text-base text-[#5A5A5A] whitespace-pre-wrap">
               {orcamento.escopo || orcamento.descricao}
             </p>
           </section>
         )}
 
         <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-          <h2 className="font-semibold text-[#1A1A1A] mb-3">Itens</h2>
+          <h2 className="text-lg font-semibold text-[#1A1A1A] mb-3">Itens</h2>
           {itens.length === 0 ? (
-            <p className="text-sm text-[#5A5A5A]">Nenhum item cadastrado.</p>
+            <p className="text-base text-[#5A5A5A]">Nenhum item cadastrado.</p>
           ) : (
             <div className="space-y-2">
               {itens.map((item) => (
@@ -299,29 +312,28 @@ function DetalheOrcamentoConteudo() {
                   className="flex items-start justify-between gap-3 py-2 border-b border-[#F2EDE6] last:border-0"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-[#1A1A1A]">{item.descricao}</p>
-                    <p className="text-xs text-[#5A5A5A]">
+                    <p className="text-base font-medium text-[#1A1A1A]">{item.descricao}</p>
+                    <p className="text-sm text-[#5A5A5A]">
                       {Number(item.quantidade)} {item.unidade} × {moeda(item.valor_unitario)}
                       {item.material_incluso === false && " · só mão de obra"}
                     </p>
                   </div>
-                  <strong className="text-sm text-[#1A1A1A] shrink-0">
+                  <strong className="text-base text-[#1A1A1A] shrink-0">
                     {moeda(item.valor_total)}
                   </strong>
                 </div>
               ))}
             </div>
           )}
+
           <div className="mt-4 pt-3 border-t border-[#F2EDE6] space-y-1">
             {Number(orcamento.desconto_valor || 0) > 0 && (
               <>
-                <div className="flex justify-between text-sm text-[#5A5A5A]">
+                <div className="flex justify-between text-base text-[#5A5A5A]">
                   <span>Subtotal</span>
-                  <span>
-                    {moeda(itens.reduce((s, i) => s + Number(i.valor_total || 0), 0))}
-                  </span>
+                  <span>{moeda(subtotalItens)}</span>
                 </div>
-                <div className="flex justify-between text-sm text-[#C2410C]">
+                <div className="flex justify-between text-base text-[#C2410C]">
                   <span>
                     Desconto
                     {orcamento.desconto_tipo === "percentual"
@@ -332,9 +344,7 @@ function DetalheOrcamentoConteudo() {
                     -{" "}
                     {moeda(
                       orcamento.desconto_tipo === "percentual"
-                        ? (itens.reduce((s, i) => s + Number(i.valor_total || 0), 0) *
-                            Number(orcamento.desconto_valor)) /
-                            100
+                        ? (subtotalItens * Number(orcamento.desconto_valor)) / 100
                         : Number(orcamento.desconto_valor)
                     )}
                   </span>
@@ -342,8 +352,8 @@ function DetalheOrcamentoConteudo() {
               </>
             )}
             <div className="flex justify-between">
-              <span className="text-sm text-[#5A5A5A]">Total</span>
-              <strong className="text-lg text-[#1A1A1A]">
+              <span className="text-base text-[#5A5A5A]">Total</span>
+              <strong className="text-xl text-[#1A1A1A]">
                 {moeda(orcamento.valor_total)}
               </strong>
             </div>
@@ -352,20 +362,19 @@ function DetalheOrcamentoConteudo() {
 
         {imagens.length > 0 && (
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-            <h2 className="font-semibold text-[#1A1A1A] mb-3">Registro fotográfico</h2>
+            <h2 className="text-lg font-semibold text-[#1A1A1A] mb-3">
+              Registro fotográfico
+            </h2>
             <div className="grid grid-cols-2 gap-3">
               {imagens.map((img, idx) => (
-                <div
-                  key={img.id}
-                  className="border border-[#EDE7DF] rounded-lg overflow-hidden"
-                >
+                <div key={img.id} className="border border-[#EDE7DF] rounded-lg overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={img.url}
                     alt={img.descricao || `Foto ${idx + 1}`}
                     className="w-full aspect-square object-cover"
                   />
-                  <p className="px-2 py-1.5 text-xs text-[#5A5A5A]">
+                  <p className="px-2 py-2 text-sm text-[#5A5A5A]">
                     {img.descricao?.trim() || `Foto ${idx + 1}`}
                   </p>
                 </div>
@@ -375,11 +384,11 @@ function DetalheOrcamentoConteudo() {
         )}
 
         <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-          <h2 className="font-semibold text-[#1A1A1A] mb-1">Resultado interno</h2>
-          <p className="text-xs text-[#5A5A5A] mb-3">
+          <h2 className="text-lg font-semibold text-[#1A1A1A] mb-1">Resultado interno</h2>
+          <p className="text-sm text-[#5A5A5A] mb-3">
             Só você vê. Não aparece no PDF do cliente.
           </p>
-          <div className="space-y-1 text-sm">
+          <div className="space-y-1 text-base">
             <div className="flex justify-between text-[#5A5A5A]">
               <span>Custo total</span>
               <span>{moeda(custoInterno)}</span>
@@ -395,7 +404,7 @@ function DetalheOrcamentoConteudo() {
           </div>
           {margemBaixa && (
             <div className="mt-3 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-              <p className="text-sm text-red-700 font-medium">
+              <p className="text-base text-red-700 font-medium">
                 Margem abaixo de 20%. Revise o preço ou reduza o custo.
               </p>
             </div>
@@ -407,8 +416,8 @@ function DetalheOrcamentoConteudo() {
           orcamento.garantia ||
           orcamento.validade_dias) && (
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-            <h2 className="font-semibold text-[#1A1A1A] mb-3">Condições</h2>
-            <div className="space-y-2 text-sm">
+            <h2 className="text-lg font-semibold text-[#1A1A1A] mb-3">Condições</h2>
+            <div className="space-y-2 text-base">
               {orcamento.validade_dias && (
                 <div className="flex justify-between">
                   <span className="text-[#5A5A5A]">Validade da proposta</span>
@@ -460,7 +469,7 @@ function DetalheOrcamentoConteudo() {
           />
           <Link
             href={`/ordens-servico/nova?orcamento=${orcamento.id}`}
-            className="border border-[#C2410C] text-[#C2410C] text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-[#FDFBF8] transition"
+            className="border border-[#C2410C] text-[#C2410C] text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#FDFBF8] transition"
           >
             + Ordem de serviço
           </Link>
@@ -478,7 +487,7 @@ function DetalheOrcamentoConteudo() {
           <select
             value={orcamento.status || "pendente"}
             onChange={(e) => mudarStatus(e.target.value)}
-            className="border border-[#D9D2C8] rounded-lg px-3 py-2.5 text-sm text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
+            className="border border-[#D9D2C8] rounded-lg px-3 py-2.5 text-base text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
           >
             <option value="pendente">Pendente</option>
             <option value="aprovado">Aprovado</option>
@@ -488,13 +497,13 @@ function DetalheOrcamentoConteudo() {
             type="button"
             onClick={excluir}
             disabled={excluindo}
-            className="border border-[#D9D2C8] text-[#5A5A5A] text-sm font-medium px-4 py-2.5 rounded-lg hover:text-red-600 hover:border-red-200 transition disabled:opacity-60"
+            className="border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium px-4 py-2.5 rounded-lg hover:text-red-600 hover:border-red-200 transition disabled:opacity-60"
           >
             {excluindo ? "Excluindo..." : "Excluir"}
           </button>
           <Link
             href="/orcamentos/lista"
-            className="ml-auto border border-[#D9D2C8] text-[#5A5A5A] text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-white transition"
+            className="ml-auto border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium px-4 py-2.5 rounded-lg hover:bg-white transition"
           >
             Voltar
           </Link>
@@ -509,7 +518,7 @@ export default function DetalheOrcamento() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
-          <p className="text-sm text-[#5A5A5A]">Carregando...</p>
+          <p className="text-base text-[#5A5A5A]">Carregando...</p>
         </div>
       }
     >

@@ -5,14 +5,6 @@ import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import BotaoPdfOs from "./pdf";
 
-type ClientePdf = {
-  nome: string;
-  telefone?: string | null;
-  documento?: string | null;
-  email?: string | null;
-  endereco?: string | null;
-};
-
 type Os = {
   id: string;
   numero: number;
@@ -32,15 +24,19 @@ type Os = {
   cliente_telefone: string | null;
   cliente_documento: string | null;
   cliente_endereco: string | null;
-  orcamentos: { titulo: string; clientes: ClientePdf | null } | null;
+  orcamentos: {
+    titulo: string;
+    clientes: {
+      nome: string;
+      telefone: string | null;
+      documento: string | null;
+      email: string | null;
+      endereco: string | null;
+    } | null;
+  } | null;
 };
 
-type Imagem = {
-  id: string;
-  url: string;
-  ordem: number;
-  descricao: string | null;
-};
+type Imagem = { id: string; url: string; descricao: string | null; ordem: number };
 
 function DetalheOsConteudo() {
   const params = useParams();
@@ -85,15 +81,16 @@ function DetalheOsConteudo() {
       setCarregando(false);
       return;
     }
+
     setOs(data as unknown as Os);
 
     const { data: imgs } = await supabase
       .from("ordem_servico_imagens")
-      .select("id, url, ordem, descricao")
+      .select("id, url, descricao, ordem")
       .eq("ordem_servico_id", id)
       .order("ordem");
-    setImagens((imgs as Imagem[]) || []);
 
+    setImagens((imgs as Imagem[]) || []);
     setCarregando(false);
   }
 
@@ -102,6 +99,7 @@ function DetalheOsConteudo() {
       .from("configuracoes")
       .select("nome_empresa, logo_url, assinatura_url")
       .maybeSingle();
+
     if (data) {
       setEmpresa({
         nome: data.nome_empresa || "Minha empresa",
@@ -117,6 +115,7 @@ function DetalheOsConteudo() {
       .from("ordens_servico")
       .update({ status: novo })
       .eq("id", os.id);
+
     if (error) {
       setErro(error.message);
       return;
@@ -127,9 +126,11 @@ function DetalheOsConteudo() {
   async function excluir() {
     if (!os) return;
     if (!confirm("Excluir esta ordem de serviço? Essa ação não pode ser desfeita.")) return;
+
     setExcluindo(true);
     await supabase.from("ordem_servico_imagens").delete().eq("ordem_servico_id", os.id);
     const { error } = await supabase.from("ordens_servico").delete().eq("id", os.id);
+
     if (error) {
       setExcluindo(false);
       setErro(error.message);
@@ -140,6 +141,7 @@ function DetalheOsConteudo() {
 
   const moeda = (v: number) =>
     Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
   const dataBR = (iso: string) =>
     new Date(iso).toLocaleDateString("pt-BR", {
       day: "2-digit",
@@ -150,7 +152,7 @@ function DetalheOsConteudo() {
   if (carregando) {
     return (
       <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
-        <p className="text-sm text-[#5A5A5A]">Carregando...</p>
+        <p className="text-base text-[#5A5A5A]">Carregando...</p>
       </div>
     );
   }
@@ -159,10 +161,10 @@ function DetalheOsConteudo() {
     return (
       <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
         <div className="text-center">
-          <p className="text-[#1A1A1A] font-medium mb-3">
+          <p className="text-base text-[#1A1A1A] font-medium mb-3">
             {erro || "Ordem de serviço não encontrada."}
           </p>
-          <Link href="/ordens-servico/lista" className="text-sm text-[#C2410C] hover:underline">
+          <Link href="/ordens-servico/lista" className="text-base text-[#C2410C] hover:underline">
             Voltar para a lista
           </Link>
         </div>
@@ -176,6 +178,7 @@ function DetalheOsConteudo() {
       : os.status === "recusado"
       ? "bg-red-50 text-red-700 border-red-200"
       : "bg-amber-50 text-amber-700 border-amber-200";
+
   const statusRotulo =
     os.status === "aprovado"
       ? "Aprovado"
@@ -183,39 +186,42 @@ function DetalheOsConteudo() {
       ? "Recusado"
       : "Pendente";
 
-  const clienteDoOrcamento = os.orcamentos?.clientes ?? null;
-
-  const cliente: ClientePdf = {
+  const cliente = {
     nome:
-      (os.cliente_nome && os.cliente_nome.trim()) ||
-      clienteDoOrcamento?.nome ||
+      os.cliente_nome ||
+      os.orcamentos?.clientes?.nome ||
       "Cliente",
-    telefone: os.cliente_telefone || clienteDoOrcamento?.telefone || null,
-    documento: os.cliente_documento || clienteDoOrcamento?.documento || null,
-    email: clienteDoOrcamento?.email || null,
-    endereco: os.cliente_endereco || clienteDoOrcamento?.endereco || null,
+    telefone:
+      os.cliente_telefone ||
+      os.orcamentos?.clientes?.telefone ||
+      null,
+    documento:
+      os.cliente_documento ||
+      os.orcamentos?.clientes?.documento ||
+      null,
+    email: os.orcamentos?.clientes?.email || null,
+    endereco:
+      os.cliente_endereco ||
+      os.orcamentos?.clientes?.endereco ||
+      null,
   };
-
-  const linhasCliente = [
-    cliente.telefone ? { rotulo: "Telefone", valor: cliente.telefone } : null,
-    cliente.documento ? { rotulo: "CPF/CNPJ", valor: cliente.documento } : null,
-    cliente.email ? { rotulo: "E-mail", valor: cliente.email } : null,
-    cliente.endereco ? { rotulo: "Endereço da obra", valor: cliente.endereco } : null,
-  ].filter((l): l is { rotulo: string; valor: string } => l !== null);
 
   return (
     <div className="min-h-screen bg-[#FDFBF8]">
       <header className="bg-white border-b border-[#EDE7DF]">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#C2410C] flex items-center justify-center">
-              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-[#C2410C] flex items-center justify-center">
+              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
             </div>
-            <span className="text-lg font-bold text-[#1A1A1A]">OrçaPro</span>
+            <span className="text-xl font-bold text-[#1A1A1A]">OrçaPro</span>
           </Link>
-          <Link href="/ordens-servico/lista" className="text-sm text-[#5A5A5A] hover:text-[#C2410C]">
+          <Link
+            href="/ordens-servico/lista"
+            className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C]"
+          >
             Voltar para a lista
           </Link>
         </div>
@@ -224,63 +230,72 @@ function DetalheOsConteudo() {
       <main className="max-w-4xl mx-auto px-6 py-8">
         <div className="flex items-start justify-between gap-4 mb-6">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#C2410C] mb-1">
+            <p className="text-sm font-semibold text-[#C2410C] mb-1">
               OS {String(os.numero).padStart(3, "0")}/{os.ano}
             </p>
             <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">{os.titulo}</h1>
-            <p className="text-sm text-[#5A5A5A]">
+            <p className="text-base text-[#5A5A5A]">
               {cliente.nome} · {dataBR(os.created_at)}
             </p>
           </div>
-          <span className={`text-xs font-medium px-3 py-1 rounded-full border shrink-0 ${statusCor}`}>
+          <span className={`text-sm font-medium px-3 py-1 rounded-full border shrink-0 ${statusCor}`}>
             {statusRotulo}
           </span>
         </div>
 
         {erro && (
-          <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5 mb-4">
+          <p className="text-base text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5 mb-4">
             {erro}
           </p>
         )}
 
-        <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-          <h2 className="font-semibold text-[#1A1A1A] mb-3">Cliente</h2>
-          <p className="text-sm font-medium text-[#1A1A1A]">{cliente.nome}</p>
-          {linhasCliente.length > 0 ? (
-            <div className="mt-1 space-y-1 text-sm">
-              {linhasCliente.map((l) => (
-                <p key={l.rotulo} className="text-[#5A5A5A]">
-                  <span className="text-[#8A8A8A]">{l.rotulo}:</span> {l.valor}
-                </p>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-[#8A8A8A] mt-1">
-              Sem telefone, CPF ou endereço registrados nesta OS.
-            </p>
-          )}
-        </section>
-
         {os.orcamentos && (
-          <p className="text-xs text-[#5A5A5A] mb-4">
+          <p className="text-base text-[#5A5A5A] mb-4">
             Originada do orçamento:{" "}
             <span className="text-[#1A1A1A] font-medium">{os.orcamentos.titulo}</span>
           </p>
         )}
 
         <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-          <h2 className="font-semibold text-[#1A1A1A] mb-2">O contratempo</h2>
-          <p className="text-sm text-[#5A5A5A] whitespace-pre-wrap">{os.contratempo}</p>
+          <p className="text-sm font-bold uppercase tracking-wider text-[#C2410C] mb-2">
+            Cliente
+          </p>
+          <p className="text-lg font-semibold text-[#1A1A1A]">{cliente.nome}</p>
+          {cliente.telefone && (
+            <p className="text-base text-[#333] mt-1">
+              <span className="text-[#777]">Telefone:</span> {cliente.telefone}
+            </p>
+          )}
+          {cliente.documento && (
+            <p className="text-base text-[#333] mt-1">
+              <span className="text-[#777]">CPF/CNPJ:</span> {cliente.documento}
+            </p>
+          )}
+          {cliente.email && (
+            <p className="text-base text-[#333] mt-1">
+              <span className="text-[#777]">E-mail:</span> {cliente.email}
+            </p>
+          )}
+          {cliente.endereco && (
+            <p className="text-base text-[#333] mt-1">
+              <span className="text-[#777]">Endereço da obra:</span> {cliente.endereco}
+            </p>
+          )}
         </section>
 
         <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-          <h2 className="font-semibold text-[#1A1A1A] mb-2">O serviço extra</h2>
-          <p className="text-sm text-[#5A5A5A] whitespace-pre-wrap">{os.servico_extra}</p>
+          <h2 className="text-lg font-semibold text-[#1A1A1A] mb-2">O contratempo</h2>
+          <p className="text-base text-[#5A5A5A] whitespace-pre-wrap">{os.contratempo}</p>
         </section>
 
         <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-          <h2 className="font-semibold text-[#1A1A1A] mb-3">Valores</h2>
-          <div className="space-y-1 text-sm">
+          <h2 className="text-lg font-semibold text-[#1A1A1A] mb-2">O serviço extra</h2>
+          <p className="text-base text-[#5A5A5A] whitespace-pre-wrap">{os.servico_extra}</p>
+        </section>
+
+        <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
+          <h2 className="text-lg font-semibold text-[#1A1A1A] mb-3">Valores</h2>
+          <div className="space-y-1 text-base">
             <div className="flex justify-between text-[#5A5A5A]">
               <span>Valor do serviço extra</span>
               <span>{moeda(os.valor_extra)}</span>
@@ -304,16 +319,16 @@ function DetalheOsConteudo() {
               </div>
             )}
             <div className="flex justify-between pt-2 border-t border-[#F2EDE6]">
-              <span className="text-sm text-[#5A5A5A]">Total ao cliente</span>
-              <strong className="text-lg text-[#1A1A1A]">{moeda(os.valor_final)}</strong>
+              <span className="text-base text-[#5A5A5A]">Total ao cliente</span>
+              <strong className="text-xl text-[#1A1A1A]">{moeda(os.valor_final)}</strong>
             </div>
           </div>
         </section>
 
         {(os.prazo_extra || os.forma_pagamento) && (
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-            <h2 className="font-semibold text-[#1A1A1A] mb-3">Condições</h2>
-            <div className="space-y-2 text-sm">
+            <h2 className="text-lg font-semibold text-[#1A1A1A] mb-3">Condições</h2>
+            <div className="space-y-2 text-base">
               {os.prazo_extra && (
                 <div className="flex justify-between gap-4">
                   <span className="text-[#5A5A5A] shrink-0">Prazo extra</span>
@@ -332,22 +347,23 @@ function DetalheOsConteudo() {
 
         {imagens.length > 0 && (
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-            <h2 className="font-semibold text-[#1A1A1A] mb-3">Registro fotográfico</h2>
+            <h2 className="text-lg font-semibold text-[#1A1A1A] mb-3">
+              Registro fotográfico
+            </h2>
             <div className="grid grid-cols-2 gap-3">
-              {imagens.map((img, idx) => (
-                <div
-                  key={img.id}
-                  className="border border-[#EDE7DF] rounded-lg overflow-hidden"
-                >
+              {imagens.map((img) => (
+                <div key={img.id} className="border border-[#EDE7DF] rounded-lg overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={img.url}
-                    alt={img.descricao || `Foto ${idx + 1}`}
+                    alt={img.descricao || "Foto do contratempo"}
                     className="w-full aspect-square object-cover"
                   />
-                  <p className="px-2 py-1.5 text-xs text-[#5A5A5A]">
-                    {img.descricao?.trim() || `Foto ${idx + 1}`}
-                  </p>
+                  {img.descricao && (
+                    <p className="text-sm text-[#555] text-center px-2 py-2">
+                      {img.descricao}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
@@ -374,16 +390,13 @@ function DetalheOsConteudo() {
               empresa: empresa.nome,
               logoUrl: empresa.logo,
               assinaturaUrl: empresa.assinatura,
-              fotos: imagens.map((i) => ({
-                url: i.url,
-                descricao: i.descricao,
-              })),
+              fotos: imagens.map((i) => ({ url: i.url, descricao: i.descricao })),
             }}
           />
           <select
             value={os.status || "pendente"}
             onChange={(e) => mudarStatus(e.target.value)}
-            className="border border-[#D9D2C8] rounded-lg px-3 py-2.5 text-sm text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
+            className="border border-[#D9D2C8] rounded-lg px-3 py-2.5 text-base text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
           >
             <option value="pendente">Pendente</option>
             <option value="aprovado">Aprovado</option>
@@ -393,13 +406,13 @@ function DetalheOsConteudo() {
             type="button"
             onClick={excluir}
             disabled={excluindo}
-            className="border border-[#D9D2C8] text-[#5A5A5A] text-sm font-medium px-4 py-2.5 rounded-lg hover:text-red-600 hover:border-red-200 transition disabled:opacity-60"
+            className="border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium px-4 py-2.5 rounded-lg hover:text-red-600 hover:border-red-200 transition disabled:opacity-60"
           >
             {excluindo ? "Excluindo..." : "Excluir"}
           </button>
           <Link
             href="/ordens-servico/lista"
-            className="ml-auto border border-[#D9D2C8] text-[#5A5A5A] text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-white transition"
+            className="ml-auto border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium px-4 py-2.5 rounded-lg hover:bg-white transition"
           >
             Voltar
           </Link>
@@ -414,7 +427,7 @@ export default function DetalheOs() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
-          <p className="text-sm text-[#5A5A5A]">Carregando...</p>
+          <p className="text-base text-[#5A5A5A]">Carregando...</p>
         </div>
       }
     >
