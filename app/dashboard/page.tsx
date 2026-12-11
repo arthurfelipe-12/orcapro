@@ -194,15 +194,9 @@ export default function Dashboard() {
         <div className="grid sm:grid-cols-2 gap-3">
           <Link
             href="/orcamentos/escolher"
-            className="bg-[#C2410C] text-white text-base font-medium px-5 py-4 rounded-xl hover:bg-[#9A3412] transition text-center"
+            className="sm:col-span-2 bg-[#C2410C] text-white text-base font-medium px-5 py-4 rounded-xl hover:bg-[#9A3412] transition text-center"
           >
             + Novo orçamento
-          </Link>
-          <Link
-            href="/ordens-servico/nova"
-            className="bg-white border border-[#C2410C] text-[#C2410C] text-base font-medium px-5 py-4 rounded-xl hover:bg-[#FDFBF8] transition text-center"
-          >
-            + Nova ordem de serviço
           </Link>
           <Link
             href="/orcamentos/lista"
