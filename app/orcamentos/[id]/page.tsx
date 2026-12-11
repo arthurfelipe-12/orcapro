@@ -27,6 +27,7 @@ type Orcamento = {
   forma_pagamento: string | null;
   garantia: string | null;
   status: string | null;
+  tipo: string | null;
   created_at: string;
   desconto_tipo: string | null;
   desconto_valor: number | null;
@@ -90,7 +91,7 @@ function DetalheOrcamentoConteudo() {
     const { data: orc, error } = await supabase
       .from("orcamentos")
       .select(
-        "id, titulo, escopo, descricao, valor_total, custo_interno, margem_percentual, validade_dias, prazo_execucao, forma_pagamento, garantia, status, created_at, desconto_tipo, desconto_valor, clientes(nome, telefone, documento, email, endereco)"
+        "id, titulo, escopo, descricao, valor_total, custo_interno, margem_percentual, validade_dias, prazo_execucao, forma_pagamento, garantia, status, tipo, created_at, desconto_tipo, desconto_valor, clientes(nome, telefone, documento, email, endereco)"
       )
       .eq("id", id)
       .single();
@@ -161,7 +162,7 @@ function DetalheOrcamentoConteudo() {
 
   async function excluir() {
     if (!orcamento) return;
-    if (!confirm("Excluir este orçamento? Essa ação não pode ser desfeita.")) return;
+    if (!confirm("Excluir este registro? Essa ação não pode ser desfeita.")) return;
 
     setExcluindo(true);
     await supabase.from("itens_orcamento").delete().eq("orcamento_id", orcamento.id);
@@ -209,6 +210,7 @@ function DetalheOrcamentoConteudo() {
     );
   }
 
+  const ehPre = orcamento.tipo === "pre";
   const margem = Number(orcamento.margem_percentual || 0);
   const margemBaixa = margem < 20;
   const custoInterno = Number(orcamento.custo_interno || 0);
@@ -254,6 +256,9 @@ function DetalheOrcamentoConteudo() {
       <main className="max-w-4xl mx-auto px-6 py-8">
         <div className="flex items-start justify-between gap-4 mb-6">
           <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#C2410C] mb-1 uppercase tracking-wide">
+              {ehPre ? "Pré-orçamento" : "Orçamento"}
+            </p>
             <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">{orcamento.titulo}</h1>
             <p className="text-base text-[#5A5A5A]">
               {orcamento.clientes?.nome || "Sem cliente"} · {dataBR(orcamento.created_at)}
@@ -462,6 +467,7 @@ function DetalheOrcamentoConteudo() {
           <BotaoPdf
             dados={{
               titulo: orcamento.titulo,
+              tipo: orcamento.tipo,
               cliente: orcamento.clientes || { nome: "Cliente" },
               data: dataBR(orcamento.created_at),
               escopo: orcamento.escopo || orcamento.descricao,

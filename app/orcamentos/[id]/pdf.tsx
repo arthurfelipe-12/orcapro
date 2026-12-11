@@ -32,6 +32,7 @@ type Foto = { url: string; descricao?: string | null };
 
 type Dados = {
   titulo: string;
+  tipo?: string | null;
   cliente: string | ClientePdf;
   data: string;
   escopo: string | null;
@@ -85,6 +86,10 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
   const cli: ClientePdf =
     typeof dados.cliente === "string" ? { nome: dados.cliente } : dados.cliente;
 
+  const ehPre = dados.tipo === "pre";
+  const rotuloDocumento = ehPre ? "Pré-orçamento" : "Orçamento de serviço";
+  const prefixoArquivo = ehPre ? "pre-orcamento" : "orcamento";
+
   const info = dados.empresaInfo || {};
   const linhaContato = [
     info.telefone,
@@ -112,7 +117,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
       }
       <div>
         <p style="margin:0;font-size:18px;font-weight:bold;">${dados.empresa}</p>
-        <p style="margin:3px 0 0;font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:0.08em;color:#C2410C;">Orçamento de serviço</p>
+        <p style="margin:3px 0 0;font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:0.08em;color:#C2410C;">${rotuloDocumento}</p>
         ${
           info.endereco
             ? `<p style="margin:4px 0 0;font-size:10.5px;color:#777;line-height:1.5;">${info.endereco}</p>`
@@ -319,7 +324,11 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
             }
             <div style="border-top:1px solid #E5E5E5;padding-top:16px;margin-top:32px;">
               <p style="margin:0 0 28px;font-size:11px;color:#777;line-height:1.5;">
-                Este orçamento é válido conforme o prazo indicado acima. A aprovação pode ser feita por WhatsApp ou e-mail.
+                ${
+                  ehPre
+                    ? "Este pré-orçamento é uma estimativa inicial e pode sofrer ajuste após visita técnica e detalhamento dos itens."
+                    : "Este orçamento é válido conforme o prazo indicado acima."
+                } A aprovação pode ser feita por WhatsApp ou e-mail.
               </p>
               <div style="display:flex;gap:40px;">
                 <div style="flex:1;text-align:center;">
@@ -388,7 +397,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
         desenharPaginas(pdf, imgFotos, await alturaDaImagem(imgFotos));
       }
 
-      const nomeArquivo = `orcamento-${cli.nome
+      const nomeArquivo = `${prefixoArquivo}-${cli.nome
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")

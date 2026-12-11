@@ -12,6 +12,7 @@ type Orcamento = {
   margem_percentual: number;
   status: string | null;
   created_at: string;
+  tipo: string | null;
   clientes: { nome: string } | null;
 };
 
@@ -21,9 +22,12 @@ const STATUS = [
   { valor: "recusado", rotulo: "Recusado", cor: "bg-red-50 text-red-700 border-red-200" },
 ];
 
+type Aba = "orcamento" | "pre";
+
 export default function ListaOrcamentos() {
   const router = useRouter();
   const [orcamentos, setOrcamentos] = useState<Orcamento[]>([]);
+  const [aba, setAba] = useState<Aba>("orcamento");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [excluindo, setExcluindo] = useState<string | null>(null);
@@ -48,7 +52,9 @@ export default function ListaOrcamentos() {
 
       const { data, error } = await supabase
         .from("orcamentos")
-        .select("id, titulo, valor_total, margem_percentual, status, created_at, clientes(nome)")
+        .select(
+          "id, titulo, valor_total, margem_percentual, status, created_at, tipo, clientes(nome)"
+        )
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -74,14 +80,13 @@ export default function ListaOrcamentos() {
       setErro(error.message);
       return;
     }
-
     setOrcamentos((lista) =>
       lista.map((o) => (o.id === id ? { ...o, status: novo } : o))
     );
   }
 
   async function excluir(id: string) {
-    if (!confirm("Excluir este orçamento? Essa ação não pode ser desfeita.")) return;
+    if (!confirm("Excluir este registro? Essa ação não pode ser desfeita.")) return;
 
     setExcluindo(id);
     setErro("");
@@ -104,7 +109,6 @@ export default function ListaOrcamentos() {
       setErro(error.message);
       return;
     }
-
     setOrcamentos((lista) => lista.filter((o) => o.id !== id));
   }
 
@@ -125,9 +129,28 @@ export default function ListaOrcamentos() {
   const rotuloStatus = (s: string | null) =>
     STATUS.find((x) => x.valor === (s || "pendente"))?.rotulo || "Pendente";
 
-  const totalGeral = orcamentos.reduce((s, o) => s + Number(o.valor_total || 0), 0);
-  const aprovados = orcamentos.filter((o) => o.status === "aprovado");
-  const totalAprovado = aprovados.reduce((s, o) => s + Number(o.valor_total || 0), 0);
+  const ehPre = (o: Orcamento) => o.tipo === "pre";
+
+  const listaOrcamentos = orcamentos.filter((o) => !ehPre(o));
+  const listaPre = orcamentos.filter(ehPre);
+
+  const visiveis = aba === "pre" ? listaPre : listaOrcamentos;
+
+  const totalGeral = visiveis.reduce((s, o) => s + Number(o.valor_total || 0), 0);
+  const aprovados = visiveis.filter((o) => o.status === "aprovado");
+  const totalAprovado = aprovados.reduce(
+    (s, o) => s + Number(o.valor_total || 0),
+    0
+  );
+
+  const novoHref = aba === "pre" ? "/orcamentos?tipo=pre" : "/orcamentos/escolher";
+  const vazioTitulo =
+    aba === "pre" ? "Nenhum pré-orçamento ainda" : "Nenhum orçamento ainda";
+  const vazioTexto =
+    aba === "pre"
+      ? "Crie o primeiro e ele aparece aqui."
+      : "Crie o primeiro e ele aparece aqui.";
+  const vazioBotao = aba === "pre" ? "Criar pré-orçamento" : "Criar orçamento";
 
   return (
     <div className="min-h-screen bg-[#FDFBF8]">
@@ -153,24 +176,53 @@ export default function ListaOrcamentos() {
       <main className="max-w-5xl mx-auto px-6 py-8">
         <div className="flex items-start justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">Meus orçamentos</h1>
+            <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">
+              {aba === "pre" ? "Meus pré-orçamentos" : "Meus orçamentos"}
+            </h1>
             <p className="text-base text-[#5A5A5A]">
               Acompanhe o que está pendente, aprovado e quanto você já fechou.
             </p>
           </div>
           <Link
-            href="/orcamentos/escolher"
+            href={novoHref}
             className="bg-[#C2410C] text-white text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#9A3412] transition shrink-0"
           >
-            + Novo orçamento
+            {aba === "pre" ? "+ Novo pré-orçamento" : "+ Novo orçamento"}
           </Link>
         </div>
 
-        {orcamentos.length > 0 && (
+        <div className="flex gap-1 border-b border-[#EDE7DF] mb-6">
+          <button
+            type="button"
+            onClick={() => setAba("orcamento")}
+            className={`px-4 py-2.5 text-base font-medium border-b-2 -mb-px transition ${
+              aba === "orcamento"
+                ? "border-[#C2410C] text-[#C2410C]"
+                : "border-transparent text-[#5A5A5A] hover:text-[#1A1A1A]"
+            }`}
+          >
+            Orçamentos ({listaOrcamentos.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setAba("pre")}
+            className={`px-4 py-2.5 text-base font-medium border-b-2 -mb-px transition ${
+              aba === "pre"
+                ? "border-[#C2410C] text-[#C2410C]"
+                : "border-transparent text-[#5A5A5A] hover:text-[#1A1A1A]"
+            }`}
+          >
+            Pré-orçamentos ({listaPre.length})
+          </button>
+        </div>
+
+        {visiveis.length > 0 && (
           <div className="grid grid-cols-3 gap-3 mb-6">
             <div className="bg-white border border-[#EDE7DF] rounded-xl p-4">
-              <p className="text-sm text-[#5A5A5A] mb-1">Total de orçamentos</p>
-              <p className="text-xl font-bold text-[#1A1A1A]">{orcamentos.length}</p>
+              <p className="text-sm text-[#5A5A5A] mb-1">
+                {aba === "pre" ? "Total de pré-orçamentos" : "Total de orçamentos"}
+              </p>
+              <p className="text-xl font-bold text-[#1A1A1A]">{visiveis.length}</p>
             </div>
             <div className="bg-white border border-[#EDE7DF] rounded-xl p-4">
               <p className="text-sm text-[#5A5A5A] mb-1">Valor em aberto</p>
@@ -191,24 +243,20 @@ export default function ListaOrcamentos() {
 
         {carregando ? (
           <p className="text-base text-[#5A5A5A]">Carregando...</p>
-        ) : orcamentos.length === 0 ? (
+        ) : visiveis.length === 0 ? (
           <div className="bg-white border border-[#EDE7DF] rounded-2xl p-10 text-center">
-            <p className="text-lg font-medium text-[#1A1A1A] mb-1">
-              Nenhum orçamento ainda
-            </p>
-            <p className="text-base text-[#5A5A5A] mb-4">
-              Crie o primeiro e ele aparece aqui.
-            </p>
+            <p className="text-lg font-medium text-[#1A1A1A] mb-1">{vazioTitulo}</p>
+            <p className="text-base text-[#5A5A5A] mb-4">{vazioTexto}</p>
             <Link
-              href="/orcamentos/escolher"
+              href={novoHref}
               className="inline-block bg-[#C2410C] text-white text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#9A3412] transition"
             >
-              Criar orçamento
+              {vazioBotao}
             </Link>
           </div>
         ) : (
           <div className="space-y-3">
-            {orcamentos.map((o) => {
+            {visiveis.map((o) => {
               const margem = Number(o.margem_percentual || 0);
               const margemBaixa = margem < 20;
               return (
