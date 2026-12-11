@@ -89,7 +89,6 @@ function NovaOsConteudo() {
 
   const [orcamentoId, setOrcamentoId] = useState("");
   const [titulo, setTitulo] = useState("");
-
   const [usarClienteDoOrcamento, setUsarClienteDoOrcamento] = useState(true);
   const [modoCliente, setModoCliente] = useState<"cadastrado" | "avulso">(
     "cadastrado"
@@ -107,6 +106,7 @@ function NovaOsConteudo() {
   const [descontoValor, setDescontoValor] = useState("");
   const [prazoExtra, setPrazoExtra] = useState("");
   const [formaPagamento, setFormaPagamento] = useState("");
+
   const [fotos, setFotos] = useState<Foto[]>([]);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
 
@@ -274,18 +274,21 @@ function NovaOsConteudo() {
       router.push("/login");
       return;
     }
+
     const { data: orcs } = await supabase
       .from("orcamentos")
       .select(
         "id, titulo, valor_total, clientes(id, nome, telefone, documento, endereco)"
       )
       .order("created_at", { ascending: false });
+
     setOrcamentos((orcs as unknown as Orcamento[]) || []);
 
     const { data: clis } = await supabase
       .from("clientes")
       .select("id, nome, telefone, documento, endereco")
       .order("nome");
+
     setClientes((clis as unknown as ClienteDados[]) || []);
   }
 
@@ -294,6 +297,7 @@ function NovaOsConteudo() {
   const clienteDoOrcamento = orcamentoEscolhido?.clientes ?? null;
   const usarDoOrcamento =
     vinculado && !!clienteDoOrcamento && usarClienteDoOrcamento;
+
   const clienteEscolhido = clientes.find((c) => c.id === clienteId);
 
   const clienteFinal: ClienteFinal | null =
@@ -334,10 +338,12 @@ function NovaOsConteudo() {
     const arquivos = Array.from(e.target.files || []);
     if (arquivos.length === 0) return;
     setErro("");
+
     if (fotos.length + arquivos.length > 4) {
       setErro("Máximo de 4 fotos por ordem de serviço.");
       return;
     }
+
     setEnviandoFoto(true);
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
@@ -345,6 +351,7 @@ function NovaOsConteudo() {
       router.push("/login");
       return;
     }
+
     const novas: Foto[] = [];
     for (const arquivo of arquivos) {
       if (!arquivo.type.startsWith("image/")) {
@@ -352,8 +359,8 @@ function NovaOsConteudo() {
         setEnviandoFoto(false);
         return;
       }
-      if (arquivo.size > 3 * 1024 * 1024) {
-        setErro("Cada foto precisa ter no máximo 3 MB.");
+      if (arquivo.size > 8 * 1024 * 1024) {
+        setErro("Cada foto precisa ter no máximo 8 MB.");
         setEnviandoFoto(false);
         return;
       }
@@ -372,6 +379,7 @@ function NovaOsConteudo() {
       const { data: publica } = supabase.storage.from("logos").getPublicUrl(caminho);
       novas.push({ url: publica.publicUrl, descricao: "" });
     }
+
     setFotos([...fotos, ...novas]);
     setEnviandoFoto(false);
     if (inputFoto.current) inputFoto.current.value = "";
@@ -428,6 +436,7 @@ function NovaOsConteudo() {
       "proximo_numero_os",
       { p_user_id: userId }
     );
+
     if (erroNumero) {
       setSalvando(false);
       setErro(erroNumero.message);
@@ -491,7 +500,7 @@ function NovaOsConteudo() {
   }
 
   const campo =
-    "w-full border border-[#D9D2C8] rounded-lg px-3 py-2 text-sm text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]";
+    "w-full border border-[#D9D2C8] rounded-lg px-3 py-2 text-base text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]";
   const moeda = (v: number) =>
     v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -499,15 +508,18 @@ function NovaOsConteudo() {
     <div className="min-h-screen bg-[#FDFBF8]">
       <header className="bg-white border-b border-[#EDE7DF]">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#C2410C] flex items-center justify-center">
-              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-[#C2410C] flex items-center justify-center">
+              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
             </div>
-            <span className="text-lg font-bold text-[#1A1A1A]">OrçaPro</span>
+            <span className="text-xl font-bold text-[#1A1A1A]">OrçaPro</span>
           </Link>
-          <Link href="/dashboard" className="text-sm text-[#5A5A5A] hover:text-[#C2410C]">
+          <Link
+            href="/dashboard"
+            className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C]"
+          >
             Voltar ao painel
           </Link>
         </div>
@@ -517,14 +529,14 @@ function NovaOsConteudo() {
         <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">
           Nova ordem de serviço
         </h1>
-        <p className="text-sm text-[#5A5A5A] mb-3">
+        <p className="text-base text-[#5A5A5A] mb-3">
           Registre o contratempo que apareceu na obra e o serviço extra que ele gerou.
         </p>
 
-        <div className="flex flex-wrap items-center gap-3 mb-6 min-h-[24px]">
+        <div className="flex flex-wrap items-center gap-3 mb-6 min-h-[26px]">
           {temRascunho && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 px-2.5 py-1 rounded-full">
-              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-green-700 bg-green-50 border border-green-200 px-2.5 py-1 rounded-full">
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
               </svg>
               Rascunho salvo{salvoEm ? ` às ${salvoEm}` : ""}
@@ -534,7 +546,7 @@ function NovaOsConteudo() {
             <button
               type="button"
               onClick={limparRascunho}
-              className="text-xs text-[#5A5A5A] hover:text-red-600 underline"
+              className="text-sm text-[#5A5A5A] hover:text-red-600 underline"
             >
               Limpar rascunho
             </button>
@@ -543,18 +555,21 @@ function NovaOsConteudo() {
 
         <form onSubmit={salvar} className="space-y-5">
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 1
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Orçamento e cliente</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">
+                Orçamento e cliente
+              </h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               A OS pode vir de um orçamento ou ser criada direto para um cliente.
             </p>
+
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Orçamento de origem
                 </label>
                 <select
@@ -572,20 +587,20 @@ function NovaOsConteudo() {
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   A OS não soma valor ao orçamento. Ela é um documento separado.
                 </p>
               </div>
 
               {usarDoOrcamento && clienteDoOrcamento ? (
                 <div className="bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2.5 space-y-1">
-                  <p className="text-xs text-[#5A5A5A]">
+                  <p className="text-sm text-[#5A5A5A]">
                     Cliente desta OS (vem do orçamento)
                   </p>
-                  <p className="text-sm font-medium text-[#1A1A1A]">
+                  <p className="text-base font-medium text-[#1A1A1A]">
                     {clienteDoOrcamento.nome}
                   </p>
-                  <p className="text-xs text-[#5A5A5A]">
+                  <p className="text-sm text-[#5A5A5A]">
                     {[
                       clienteDoOrcamento.telefone,
                       clienteDoOrcamento.documento,
@@ -597,7 +612,7 @@ function NovaOsConteudo() {
                   <button
                     type="button"
                     onClick={() => setUsarClienteDoOrcamento(false)}
-                    className="text-xs font-medium text-[#C2410C] hover:underline pt-1"
+                    className="text-sm font-medium text-[#C2410C] hover:underline pt-1"
                   >
                     Trocar cliente
                   </button>
@@ -605,14 +620,14 @@ function NovaOsConteudo() {
               ) : (
                 <div className="space-y-3 border-t border-[#F2EDE6] pt-4">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="text-xs font-semibold text-[#1A1A1A]">
+                    <p className="text-base font-semibold text-[#1A1A1A]">
                       Cliente da OS
                     </p>
                     {vinculado && clienteDoOrcamento && (
                       <button
                         type="button"
                         onClick={() => setUsarClienteDoOrcamento(true)}
-                        className="text-xs text-[#C2410C] hover:underline"
+                        className="text-sm text-[#C2410C] hover:underline"
                       >
                         Usar o cliente do orçamento
                       </button>
@@ -620,7 +635,7 @@ function NovaOsConteudo() {
                   </div>
 
                   {vinculado && !clienteDoOrcamento && (
-                    <p className="text-xs text-[#C2410C] bg-[#FDF0E8] border border-[#F0D9C8] rounded-lg px-3 py-2">
+                    <p className="text-sm text-[#C2410C] bg-[#FDF0E8] border border-[#F0D9C8] rounded-lg px-3 py-2">
                       Este orçamento foi criado sem cliente. Escolha abaixo quem é o cliente da OS.
                     </p>
                   )}
@@ -629,7 +644,7 @@ function NovaOsConteudo() {
                     <button
                       type="button"
                       onClick={() => setModoCliente("cadastrado")}
-                      className={`flex-1 text-sm font-medium py-2 rounded-lg border transition ${
+                      className={`flex-1 text-base font-medium py-2 rounded-lg border transition ${
                         modoCliente === "cadastrado"
                           ? "bg-[#FDF0E8] border-[#C2410C] text-[#C2410C]"
                           : "bg-white border-[#D9D2C8] text-[#5A5A5A] hover:border-[#C2410C]"
@@ -640,7 +655,7 @@ function NovaOsConteudo() {
                     <button
                       type="button"
                       onClick={() => setModoCliente("avulso")}
-                      className={`flex-1 text-sm font-medium py-2 rounded-lg border transition ${
+                      className={`flex-1 text-base font-medium py-2 rounded-lg border transition ${
                         modoCliente === "avulso"
                           ? "bg-[#FDF0E8] border-[#C2410C] text-[#C2410C]"
                           : "bg-white border-[#D9D2C8] text-[#5A5A5A] hover:border-[#C2410C]"
@@ -653,7 +668,7 @@ function NovaOsConteudo() {
                   {modoCliente === "cadastrado" ? (
                     <div className="space-y-3">
                       <div>
-                        <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                        <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                           Selecione o cliente *
                         </label>
                         <select
@@ -670,14 +685,14 @@ function NovaOsConteudo() {
                           ))}
                         </select>
                         {clientes.length === 0 ? (
-                          <p className="text-xs text-[#C2410C] mt-1">
+                          <p className="text-sm text-[#C2410C] mt-1">
                             Nenhum cliente cadastrado.{" "}
                             <Link href="/clientes" className="underline font-medium">
                               Cadastrar cliente
                             </Link>
                           </p>
                         ) : (
-                          <p className="text-xs text-[#5A5A5A] mt-1">
+                          <p className="text-sm text-[#5A5A5A] mt-1">
                             Os dados vêm do cadastro. Não precisa digitar de novo.
                           </p>
                         )}
@@ -685,13 +700,13 @@ function NovaOsConteudo() {
 
                       {clienteEscolhido && (
                         <div className="bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2.5 space-y-1">
-                          <p className="text-xs text-[#5A5A5A]">
+                          <p className="text-sm text-[#5A5A5A]">
                             Dados que vão no PDF
                           </p>
-                          <p className="text-sm font-medium text-[#1A1A1A]">
+                          <p className="text-base font-medium text-[#1A1A1A]">
                             {clienteEscolhido.nome}
                           </p>
-                          <p className="text-xs text-[#5A5A5A]">
+                          <p className="text-sm text-[#5A5A5A]">
                             {[
                               clienteEscolhido.telefone,
                               clienteEscolhido.documento,
@@ -703,7 +718,7 @@ function NovaOsConteudo() {
                           </p>
                           {(!clienteEscolhido.telefone ||
                             !clienteEscolhido.endereco) && (
-                            <p className="text-xs text-[#C2410C]">
+                            <p className="text-sm text-[#C2410C]">
                               Complete o cadastro em{" "}
                               <Link href="/clientes" className="underline font-medium">
                                 Clientes
@@ -718,7 +733,7 @@ function NovaOsConteudo() {
                     <div className="space-y-3">
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                          <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                             Nome do cliente *
                           </label>
                           <input
@@ -730,7 +745,7 @@ function NovaOsConteudo() {
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                          <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                             Telefone
                           </label>
                           <input
@@ -744,7 +759,7 @@ function NovaOsConteudo() {
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                          <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                             CPF/CNPJ
                           </label>
                           <input
@@ -755,7 +770,7 @@ function NovaOsConteudo() {
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                          <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                             Endereço da obra
                           </label>
                           <input
@@ -767,7 +782,7 @@ function NovaOsConteudo() {
                           />
                         </div>
                       </div>
-                      <p className="text-xs text-[#5A5A5A]">
+                      <p className="text-sm text-[#5A5A5A]">
                         Para o cliente que nunca foi cadastrado. Se for cliente fixo, use a opção cadastrado.
                       </p>
                     </div>
@@ -776,7 +791,7 @@ function NovaOsConteudo() {
               )}
 
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Título da OS *
                 </label>
                 <input
@@ -786,7 +801,7 @@ function NovaOsConteudo() {
                   placeholder="Ex: Troca de tubulação não prevista no banheiro"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Um nome curto que identifique o aditivo. Aparece no topo do PDF.
                 </p>
               </div>
@@ -794,17 +809,17 @@ function NovaOsConteudo() {
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 2
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">O contratempo</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">O contratempo</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               O que apareceu na obra e não estava previsto.
             </p>
             <div>
-              <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+              <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                 Descreva o que aconteceu *
               </label>
               <textarea
@@ -814,24 +829,24 @@ function NovaOsConteudo() {
                 placeholder={"Ex: Durante a demolição do revestimento, foi identificada infiltração oculta na parede hidráulica. A tubulação de ferro fundido estava oxidada em três pontos e precisou ser substituída até a coluna do prédio."}
                 className={`${campo} resize-none`}
               />
-              <p className="text-xs text-[#5A5A5A] mt-1">
+              <p className="text-sm text-[#5A5A5A] mt-1">
                 Quanto mais detalhado, mais fácil o cliente entender por que o serviço extra é necessário.
               </p>
             </div>
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 3
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">O serviço extra</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">O serviço extra</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               O que precisa ser feito para resolver o contratempo.
             </p>
             <div>
-              <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+              <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                 Descreva o serviço adicional *
               </label>
               <textarea
@@ -841,25 +856,25 @@ function NovaOsConteudo() {
                 placeholder={"Ex:\n- Quebra e remoção do piso até a coluna\n- Substituição de 6 metros de tubulação\n- Reaterro e recomposição do piso\n- Reparo da impermeabilização"}
                 className={`${campo} resize-none`}
               />
-              <p className="text-xs text-[#5A5A5A] mt-1">
+              <p className="text-sm text-[#5A5A5A] mt-1">
                 Liste item por item o que será executado. Isso vira o corpo do PDF.
               </p>
             </div>
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 4
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Valores</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">Valores</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               Quanto custa o serviço extra. O desconto é opcional.
             </p>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Valor extra (R$) *
                 </label>
                 <input
@@ -871,8 +886,9 @@ function NovaOsConteudo() {
                   className={campo}
                 />
               </div>
+
               <div>
-                <p className="text-sm font-medium text-[#1A1A1A] mb-2">Desconto</p>
+                <p className="text-base font-medium text-[#1A1A1A] mb-2">Desconto</p>
                 <div className="grid grid-cols-12 gap-2">
                   <div className="col-span-5">
                     <select
@@ -897,12 +913,13 @@ function NovaOsConteudo() {
                     />
                   </div>
                 </div>
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Deixe vazio se não houver desconto.
                 </p>
               </div>
+
               {bruto > 0 && (
-                <div className="bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2 space-y-1 text-sm">
+                <div className="bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2 space-y-1 text-base">
                   <div className="flex justify-between text-[#5A5A5A]">
                     <span>Valor do serviço extra</span>
                     <span>{moeda(bruto)}</span>
@@ -923,18 +940,18 @@ function NovaOsConteudo() {
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 5
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Condições</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">Condições</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               Prazo e pagamento do serviço extra.
             </p>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Prazo extra
                 </label>
                 <input
@@ -944,12 +961,12 @@ function NovaOsConteudo() {
                   placeholder="Ex: 4 dias úteis adicionais"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Quanto tempo a mais o serviço extra vai levar.
                 </p>
               </div>
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Forma de pagamento do valor extra
                 </label>
                 <input
@@ -959,7 +976,7 @@ function NovaOsConteudo() {
                   placeholder="Ex: 50% na aprovação e 50% na entrega do serviço extra"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Como e quando o cliente paga o valor adicional.
                 </p>
               </div>
@@ -967,13 +984,15 @@ function NovaOsConteudo() {
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 6
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Fotos do contratempo</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">
+                Fotos do contratempo
+              </h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               Até 4 fotos. A descrição de cada uma sai embaixo da imagem no PDF.
             </p>
             <div className="grid grid-cols-2 gap-3">
@@ -992,7 +1011,7 @@ function NovaOsConteudo() {
                     <button
                       type="button"
                       onClick={() => removerFoto(foto.url)}
-                      className="absolute top-2 right-2 bg-white/90 text-xs text-[#5A5A5A] px-2 py-1 rounded hover:text-red-600"
+                      className="absolute top-2 right-2 bg-white/90 text-sm font-medium text-[#5A5A5A] px-2 py-1 rounded hover:text-red-600"
                     >
                       Remover
                     </button>
@@ -1006,7 +1025,7 @@ function NovaOsConteudo() {
                       }
                       placeholder={`Descrição da foto ${idx + 1}`}
                       maxLength={80}
-                      className="w-full border border-[#D9D2C8] rounded-md px-2 py-1.5 text-xs text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
+                      className="w-full border border-[#D9D2C8] rounded-md px-2 py-2 text-sm text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
                     />
                   </div>
                 </div>
@@ -1019,7 +1038,7 @@ function NovaOsConteudo() {
                   className="aspect-square border-2 border-dashed border-[#D9D2C8] rounded-lg flex flex-col items-center justify-center hover:border-[#C2410C] transition disabled:opacity-60"
                 >
                   <span className="text-2xl text-[#C2410C]">+</span>
-                  <span className="text-xs text-[#5A5A5A] mt-1">
+                  <span className="text-sm text-[#5A5A5A] mt-1">
                     {enviandoFoto ? "Enviando..." : "Adicionar foto"}
                   </span>
                 </button>
@@ -1036,7 +1055,7 @@ function NovaOsConteudo() {
           </section>
 
           {erro && (
-            <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5">
+            <p className="text-base text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5">
               {erro}
             </p>
           )}
@@ -1044,14 +1063,14 @@ function NovaOsConteudo() {
           <div className="flex gap-3">
             <Link
               href="/dashboard"
-              className="flex-1 text-center border border-[#D9D2C8] text-[#5A5A5A] font-medium py-3 rounded-lg hover:bg-white transition"
+              className="flex-1 text-center border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium py-3 rounded-lg hover:bg-white transition"
             >
               Cancelar
             </Link>
             <button
               type="submit"
               disabled={salvando}
-              className="flex-1 bg-[#C2410C] text-white font-medium py-3 rounded-lg hover:bg-[#9A3412] transition disabled:opacity-60"
+              className="flex-1 bg-[#C2410C] text-white text-base font-medium py-3 rounded-lg hover:bg-[#9A3412] transition disabled:opacity-60"
             >
               {salvando ? "Salvando..." : "Salvar ordem de serviço"}
             </button>
@@ -1067,7 +1086,7 @@ export default function NovaOs() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
-          <p className="text-sm text-[#5A5A5A]">Carregando...</p>
+          <p className="text-base text-[#5A5A5A]">Carregando...</p>
         </div>
       }
     >
