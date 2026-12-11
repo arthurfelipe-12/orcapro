@@ -20,6 +20,14 @@ type ClientePdf = {
   endereco?: string | null;
 };
 
+type EmpresaInfo = {
+  telefone?: string | null;
+  documento?: string | null;
+  email?: string | null;
+  endereco?: string | null;
+  site?: string | null;
+};
+
 type Foto = { url: string; descricao?: string | null };
 
 type Dados = {
@@ -33,6 +41,7 @@ type Dados = {
   forma_pagamento: string | null;
   garantia: string | null;
   empresa: string;
+  empresaInfo?: EmpresaInfo | null;
   logoUrl: string | null;
   assinaturaUrl?: string | null;
   itens: Item[];
@@ -46,18 +55,15 @@ const ALTURA_MM = 297;
 
 function desenharPaginas(pdf: jsPDF, img: string, alturaOriginalMm: number) {
   let alturaMm = alturaOriginalMm;
-
   const paginas = Math.ceil(alturaMm / ALTURA_MM);
   if (paginas > 1) {
     const alvo = (paginas - 1) * ALTURA_MM;
     if (alturaMm <= alvo * 1.08) alturaMm = alvo;
   }
-
   if (alturaMm <= ALTURA_MM) {
     pdf.addImage(img, "JPEG", 0, 0, LARGURA_MM, alturaMm);
     return;
   }
-
   let deslocamento = 0;
   let restante = alturaMm;
   let primeira = true;
@@ -78,6 +84,49 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
 
   const cli: ClientePdf =
     typeof dados.cliente === "string" ? { nome: dados.cliente } : dados.cliente;
+
+  const info = dados.empresaInfo || {};
+  const linhaContato = [
+    info.telefone,
+    info.documento ? `CNPJ/CPF ${info.documento}` : null,
+    info.email,
+    info.site,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const marcaDagua = `
+    <div style="position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden;pointer-events:none;display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:center;">
+      ${Array.from({ length: 36 })
+        .map(
+          () =>
+            `<span style="display:block;transform:rotate(-30deg);font-size:22px;font-weight:bold;color:#C2410C;opacity:0.06;letter-spacing:0.14em;white-space:nowrap;padding:34px 38px;">ORÇAPRO DIGITAL</span>`
+        )
+        .join("")}
+    </div>`;
+
+  const blocoEmpresa = `
+    <div style="display:flex;align-items:flex-start;gap:14px;max-width:66%;">
+      ${
+        dados.logoUrl
+          ? `<img src="${dados.logoUrl}" style="max-height:64px;max-width:150px;object-fit:contain;" />`
+          : ""
+      }
+      <div>
+        <p style="margin:0;font-size:18px;font-weight:bold;">${dados.empresa}</p>
+        <p style="margin:3px 0 0;font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:0.08em;color:#C2410C;">Orçamento de serviço</p>
+        ${
+          info.endereco
+            ? `<p style="margin:4px 0 0;font-size:10.5px;color:#777;line-height:1.5;">${info.endereco}</p>`
+            : ""
+        }
+        ${
+          linhaContato
+            ? `<p style="margin:2px 0 0;font-size:10.5px;color:#777;line-height:1.5;">${linhaContato}</p>`
+            : ""
+        }
+      </div>
+    </div>`;
 
   const subtotal = dados.itens.reduce(
     (soma, i) => soma + Number(i.valor_total || 0),
@@ -226,76 +275,71 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
             </div>`;
 
       const htmlOrcamento = `
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #C2410C;padding-bottom:20px;margin-bottom:28px;">
-          <div style="display:flex;align-items:center;gap:14px;">
-            ${
-              dados.logoUrl
-                ? `<img src="${dados.logoUrl}" style="max-height:64px;max-width:160px;object-fit:contain;" />`
-                : ""
-            }
-            <div>
-              <p style="margin:0;font-size:18px;font-weight:bold;">${dados.empresa}</p>
-              <p style="margin:2px 0 0;font-size:11px;color:#777;">Orçamento de serviço</p>
-            </div>
-          </div>
-          <div style="text-align:right;">
-            <p style="margin:0;font-size:11px;color:#777;">Data</p>
-            <p style="margin:2px 0 0;font-size:13px;font-weight:bold;">${dados.data}</p>
-          </div>
-        </div>
-        <h1 style="margin:0 0 16px;font-size:20px;font-weight:bold;">${dados.titulo}</h1>
-        ${blocoCliente}
-        ${
-          dados.escopo
-            ? `<div style="margin-bottom:24px;">
-                <p style="margin:0 0 6px;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Escopo do serviço</p>
-                <p style="margin:0;font-size:12px;line-height:1.6;color:#333;white-space:pre-wrap;">${dados.escopo}</p>
-              </div>`
-            : ""
-        }
-        <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
-          <thead>
-            <tr style="background:#FDFBF8;">
-              <th style="padding:10px 8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Descrição</th>
-              <th style="padding:10px 8px;text-align:center;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Qtd</th>
-              <th style="padding:10px 8px;text-align:right;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Valor un.</th>
-              <th style="padding:10px 8px;text-align:right;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Total</th>
-            </tr>
-          </thead>
-          <tbody>${linhasItens}</tbody>
-        </table>
-        <div style="display:flex;justify-content:flex-end;margin-bottom:28px;">
-          <div style="min-width:260px;background:#FDFBF8;border:1px solid #EDE7DF;border-radius:8px;padding:14px 18px;">
-            ${blocoTotais}
-          </div>
-        </div>
-        ${
-          condicoes
-            ? `<div style="margin-bottom:28px;">
-                <p style="margin:0 0 8px;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Condições</p>
-                ${condicoes}
-              </div>`
-            : ""
-        }
-        <div style="border-top:1px solid #E5E5E5;padding-top:16px;margin-top:32px;">
-          <p style="margin:0 0 28px;font-size:11px;color:#777;line-height:1.5;">
-            Este orçamento é válido conforme o prazo indicado acima. A aprovação pode ser feita por WhatsApp ou e-mail.
-          </p>
-          <div style="display:flex;gap:40px;">
-            <div style="flex:1;text-align:center;">
-              ${
-                dados.assinaturaUrl
-                  ? `<img src="${dados.assinaturaUrl}" style="max-height:52px;max-width:180px;object-fit:contain;margin:0 auto 4px;display:block;" />`
-                  : `<div style="height:52px;"></div>`
-              }
-              <div style="border-top:1px solid #999;padding-top:6px;">
-                <p style="margin:0;font-size:10px;color:#777;">${dados.empresa}</p>
+        <div style="position:relative;">
+          ${marcaDagua}
+          <div style="position:relative;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #C2410C;padding-bottom:20px;margin-bottom:28px;">
+              ${blocoEmpresa}
+              <div style="text-align:right;flex-shrink:0;">
+                <p style="margin:0;font-size:11px;color:#777;">Data</p>
+                <p style="margin:2px 0 0;font-size:13px;font-weight:bold;">${dados.data}</p>
               </div>
             </div>
-            <div style="flex:1;text-align:center;">
-              <div style="height:52px;"></div>
-              <div style="border-top:1px solid #999;padding-top:6px;">
-                <p style="margin:0;font-size:10px;color:#777;">${cli.nome}</p>
+            <h1 style="margin:0 0 16px;font-size:20px;font-weight:bold;">${dados.titulo}</h1>
+            ${blocoCliente}
+            ${
+              dados.escopo
+                ? `<div style="margin-bottom:24px;">
+                    <p style="margin:0 0 6px;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Escopo do serviço</p>
+                    <p style="margin:0;font-size:12px;line-height:1.6;color:#333;white-space:pre-wrap;">${dados.escopo}</p>
+                  </div>`
+                : ""
+            }
+            <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
+              <thead>
+                <tr style="background:#FDFBF8;">
+                  <th style="padding:10px 8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Descrição</th>
+                  <th style="padding:10px 8px;text-align:center;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Qtd</th>
+                  <th style="padding:10px 8px;text-align:right;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Valor un.</th>
+                  <th style="padding:10px 8px;text-align:right;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Total</th>
+                </tr>
+              </thead>
+              <tbody>${linhasItens}</tbody>
+            </table>
+            <div style="display:flex;justify-content:flex-end;margin-bottom:28px;">
+              <div style="min-width:260px;background:#FDFBF8;border:1px solid #EDE7DF;border-radius:8px;padding:14px 18px;">
+                ${blocoTotais}
+              </div>
+            </div>
+            ${
+              condicoes
+                ? `<div style="margin-bottom:28px;">
+                    <p style="margin:0 0 8px;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Condições</p>
+                    ${condicoes}
+                  </div>`
+                : ""
+            }
+            <div style="border-top:1px solid #E5E5E5;padding-top:16px;margin-top:32px;">
+              <p style="margin:0 0 28px;font-size:11px;color:#777;line-height:1.5;">
+                Este orçamento é válido conforme o prazo indicado acima. A aprovação pode ser feita por WhatsApp ou e-mail.
+              </p>
+              <div style="display:flex;gap:40px;">
+                <div style="flex:1;text-align:center;">
+                  ${
+                    dados.assinaturaUrl
+                      ? `<img src="${dados.assinaturaUrl}" style="max-height:52px;max-width:180px;object-fit:contain;margin:0 auto 4px;display:block;" />`
+                      : `<div style="height:52px;"></div>`
+                  }
+                  <div style="border-top:1px solid #999;padding-top:6px;">
+                    <p style="margin:0;font-size:10px;color:#777;">${dados.empresa}</p>
+                  </div>
+                </div>
+                <div style="flex:1;text-align:center;">
+                  <div style="height:52px;"></div>
+                  <div style="border-top:1px solid #999;padding-top:6px;">
+                    <p style="margin:0;font-size:10px;color:#777;">${cli.nome}</p>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -308,27 +352,37 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
 
       if (dados.fotos && dados.fotos.length > 0) {
         const htmlFotos = `
-          <div style="border-bottom:2px solid #C2410C;padding-bottom:14px;margin-bottom:24px;">
-            <p style="margin:0;font-size:11px;color:#777;">${dados.empresa}</p>
-            <p style="margin:2px 0 0;font-size:18px;font-weight:bold;">Registro fotográfico</p>
-            <p style="margin:4px 0 0;font-size:11px;color:#777;">${dados.titulo} · ${cli.nome} · ${dados.data}</p>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:16px;">
-            ${dados.fotos
-              .slice(0, 4)
-              .map((foto, idx) => {
-                const legenda =
-                  foto.descricao && foto.descricao.trim()
-                    ? foto.descricao.trim()
-                    : `Foto ${idx + 1}`;
-                return `<div style="width:calc(50% - 8px);">
-                    <div style="width:100%;height:300px;overflow:hidden;border:1px solid #E5E5E5;border-radius:6px;">
-                      <img src="${foto.url}" style="width:100%;height:100%;object-fit:cover;display:block;" />
-                    </div>
-                    <p style="margin:6px 0 0;font-size:10px;color:#555;text-align:center;line-height:1.4;">${legenda}</p>
-                  </div>`;
-              })
-              .join("")}
+          <div style="position:relative;">
+            ${marcaDagua}
+            <div style="position:relative;">
+              <div style="border-bottom:2px solid #C2410C;padding-bottom:14px;margin-bottom:24px;">
+                <p style="margin:0;font-size:11px;color:#777;">${dados.empresa}</p>
+                <p style="margin:2px 0 0;font-size:18px;font-weight:bold;">Registro fotográfico</p>
+                <p style="margin:4px 0 0;font-size:11px;color:#777;">${dados.titulo} · ${cli.nome} · ${dados.data}</p>
+                ${
+                  linhaContato
+                    ? `<p style="margin:2px 0 0;font-size:10px;color:#999;">${linhaContato}</p>`
+                    : ""
+                }
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:16px;">
+                ${dados.fotos
+                  .slice(0, 4)
+                  .map((foto, idx) => {
+                    const legenda =
+                      foto.descricao && foto.descricao.trim()
+                        ? foto.descricao.trim()
+                        : `Foto ${idx + 1}`;
+                    return `<div style="width:calc(50% - 8px);">
+                        <div style="width:100%;height:300px;overflow:hidden;border:1px solid #E5E5E5;border-radius:6px;">
+                          <img src="${foto.url}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+                        </div>
+                        <p style="margin:6px 0 0;font-size:10px;color:#555;text-align:center;line-height:1.4;">${legenda}</p>
+                      </div>`;
+                  })
+                  .join("")}
+              </div>
+            </div>
           </div>
         `;
         const imgFotos = await capturar(htmlFotos);
@@ -342,6 +396,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
         .replace(/[\u0300-\u036f]/g, "")
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "")}.pdf`;
+
       pdf.save(nomeArquivo);
     } finally {
       setGerando(false);
