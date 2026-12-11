@@ -89,9 +89,11 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
     .join(" · ");
 
   const selo = `
-    <div style="position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid #E7D7C6;border-radius:999px;background:#FDF8F2;">
-      <span style="display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;border-radius:999px;background:#C2410C;color:#FFFFFF;font-size:8px;font-weight:bold;line-height:1;">✓</span>
-      <span style="font-size:8px;font-weight:bold;letter-spacing:0.08em;color:#8A5A32;text-transform:uppercase;">OrçaPro Digital</span>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:14px;">
+      <div style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid #E7D7C6;border-radius:999px;background:#FDF8F2;">
+        <span style="display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:999px;background:#C2410C;color:#FFFFFF;font-size:7px;font-weight:bold;line-height:1;">✓</span>
+        <span style="font-size:8px;font-weight:bold;letter-spacing:0.08em;color:#8A5A32;text-transform:uppercase;">OrçaPro Digital</span>
+      </div>
     </div>`;
 
   const blocoEmpresa = `
