@@ -88,14 +88,10 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
     .filter(Boolean)
     .join(" · ");
 
-  const marcaDagua = `
-    <div style="position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden;pointer-events:none;display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:center;">
-      ${Array.from({ length: 36 })
-        .map(
-          () =>
-            `<span style="display:block;transform:rotate(-30deg);font-size:22px;font-weight:bold;color:#C2410C;opacity:0.06;letter-spacing:0.14em;white-space:nowrap;padding:34px 38px;">ORÇAPRO DIGITAL</span>`
-        )
-        .join("")}
+  const selo = `
+    <div style="position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid #E7D7C6;border-radius:999px;background:#FDF8F2;">
+      <span style="display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;border-radius:999px;background:#C2410C;color:#FFFFFF;font-size:8px;font-weight:bold;line-height:1;">✓</span>
+      <span style="font-size:8px;font-weight:bold;letter-spacing:0.08em;color:#8A5A32;text-transform:uppercase;">OrçaPro Digital</span>
     </div>`;
 
   const blocoEmpresa = `
@@ -229,7 +225,7 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
 
       const htmlOs = `
         <div style="position:relative;">
-          ${marcaDagua}
+          ${selo}
           <div style="position:relative;">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #C2410C;padding-bottom:20px;margin-bottom:28px;">
               ${blocoEmpresa}
@@ -300,7 +296,7 @@ export default function BotaoPdfOs({ dados }: { dados: Dados }) {
       if (dados.fotos && dados.fotos.length > 0) {
         const htmlFotos = `
           <div style="position:relative;">
-            ${marcaDagua}
+            ${selo}
             <div style="position:relative;">
               <div style="border-bottom:2px solid #C2410C;padding-bottom:14px;margin-bottom:24px;">
                 <p style="margin:0;font-size:11px;color:#777;">${dados.empresa}</p>
