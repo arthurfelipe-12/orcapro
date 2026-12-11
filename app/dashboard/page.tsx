@@ -122,7 +122,7 @@ export default function Dashboard() {
   if (carregando) {
     return (
       <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
-        <p className="text-sm text-[#5A5A5A]">Carregando...</p>
+        <p className="text-base text-[#5A5A5A]">Carregando...</p>
       </div>
     );
   }
@@ -131,17 +131,17 @@ export default function Dashboard() {
     <div className="min-h-screen bg-[#FDFBF8]">
       <header className="bg-white border-b border-[#EDE7DF]">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#C2410C] flex items-center justify-center">
-              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-[#C2410C] flex items-center justify-center">
+              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
             </div>
-            <span className="text-lg font-bold text-[#1A1A1A]">OrçaPro</span>
+            <span className="text-xl font-bold text-[#1A1A1A]">OrçaPro</span>
           </Link>
           <Link
             href="/minha-empresa"
-            className="text-sm text-[#5A5A5A] hover:text-[#C2410C]"
+            className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C]"
           >
             Minha empresa
           </Link>
@@ -153,11 +153,11 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">
             Olá{nomeEmpresa ? `, ${nomeEmpresa}` : ""}
           </h1>
-          <p className="text-sm text-[#5A5A5A]">{email}</p>
+          <p className="text-base text-[#5A5A5A]">{email}</p>
 
           {trial && (
             <p
-              className={`text-sm font-medium mt-2 ${
+              className={`text-base font-medium mt-2 ${
                 trial.diasRestantes <= 5 ? "text-red-600" : "text-[#C2410C]"
               }`}
             >
@@ -167,64 +167,64 @@ export default function Dashboard() {
         </div>
 
         {erro && (
-          <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5 mb-6">
+          <p className="text-base text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5 mb-6">
             {erro}
           </p>
         )}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
-            <p className="text-xs text-[#5A5A5A] mb-1">Orçamentos</p>
+            <p className="text-sm text-[#5A5A5A] mb-1">Orçamentos</p>
             <p className="text-2xl font-bold text-[#1A1A1A]">{totalOrcamentos}</p>
           </div>
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
-            <p className="text-xs text-[#5A5A5A] mb-1">Ordens de serviço</p>
+            <p className="text-sm text-[#5A5A5A] mb-1">Ordens de serviço</p>
             <p className="text-2xl font-bold text-[#1A1A1A]">{totalOs}</p>
           </div>
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
-            <p className="text-xs text-[#5A5A5A] mb-1">Clientes</p>
+            <p className="text-sm text-[#5A5A5A] mb-1">Clientes</p>
             <p className="text-2xl font-bold text-[#1A1A1A]">{totalClientes}</p>
           </div>
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
-            <p className="text-xs text-[#5A5A5A] mb-1">Aprovado</p>
+            <p className="text-sm text-[#5A5A5A] mb-1">Aprovado</p>
             <p className="text-2xl font-bold text-green-700">{moeda(valorAprovado)}</p>
           </div>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3">
           <Link
-            href="/orcamentos"
-            className="bg-[#C2410C] text-white font-medium px-5 py-4 rounded-xl hover:bg-[#9A3412] transition text-center"
+            href="/orcamentos/escolher"
+            className="bg-[#C2410C] text-white text-base font-medium px-5 py-4 rounded-xl hover:bg-[#9A3412] transition text-center"
           >
             + Novo orçamento
           </Link>
           <Link
             href="/ordens-servico/nova"
-            className="bg-white border border-[#C2410C] text-[#C2410C] font-medium px-5 py-4 rounded-xl hover:bg-[#FDFBF8] transition text-center"
+            className="bg-white border border-[#C2410C] text-[#C2410C] text-base font-medium px-5 py-4 rounded-xl hover:bg-[#FDFBF8] transition text-center"
           >
             + Nova ordem de serviço
           </Link>
           <Link
             href="/orcamentos/lista"
-            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
+            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] text-base font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
           >
             Ver meus orçamentos
           </Link>
           <Link
             href="/ordens-servico/lista"
-            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
+            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] text-base font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
           >
             Ver ordens de serviço
           </Link>
           <Link
             href="/clientes"
-            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
+            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] text-base font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
           >
             Clientes
           </Link>
           <Link
             href="/minha-empresa"
-            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
+            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] text-base font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
           >
             Minha empresa
           </Link>
@@ -239,12 +239,12 @@ export default function Dashboard() {
               className="h-14 max-w-[140px] object-contain"
             />
             <div className="min-w-0">
-              <p className="text-sm font-medium text-[#1A1A1A]">
+              <p className="text-base font-medium text-[#1A1A1A]">
                 {nomeEmpresa || "Sua empresa"}
               </p>
               <Link
                 href="/minha-empresa"
-                className="text-xs text-[#C2410C] hover:underline"
+                className="text-sm text-[#C2410C] hover:underline"
               >
                 Editar nome e logo
               </Link>

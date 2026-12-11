@@ -24,8 +24,6 @@ const itemVazio = (): Item => ({
   custo_material: "",
 });
 
-const CHAVE_RASCUNHO = "orcapro:orcamento-novo";
-
 type Rascunho = {
   clienteId: string;
   titulo: string;
@@ -96,10 +94,10 @@ export default function NovoOrcamento() {
   const router = useRouter();
   const inputFoto = useRef<HTMLInputElement>(null);
 
+  const [ehPre, setEhPre] = useState(false);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
-
   const [clienteId, setClienteId] = useState("");
   const [titulo, setTitulo] = useState("");
   const [escopo, setEscopo] = useState("");
@@ -115,18 +113,23 @@ export default function NovoOrcamento() {
   const [fotos, setFotos] = useState<Foto[]>([]);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [itens, setItens] = useState<Item[]>([itemVazio()]);
-
   const [rascunhoPronto, setRascunhoPronto] = useState(false);
   const [temRascunho, setTemRascunho] = useState(false);
   const [salvoEm, setSalvoEm] = useState<string | null>(null);
+
+  const chaveRascunho = ehPre ? "orcapro:pre-novo" : "orcapro:orcamento-novo";
 
   useEffect(() => {
     carregarClientes();
   }, []);
 
   useEffect(() => {
+    const pre = new URLSearchParams(window.location.search).get("tipo") === "pre";
+    setEhPre(pre);
+    const chave = pre ? "orcapro:pre-novo" : "orcapro:orcamento-novo";
+
     try {
-      const bruto = localStorage.getItem(CHAVE_RASCUNHO);
+      const bruto = localStorage.getItem(chave);
       if (bruto) {
         const r = JSON.parse(bruto) as Partial<Rascunho>;
         if (typeof r.clienteId === "string") setClienteId(r.clienteId);
@@ -149,8 +152,9 @@ export default function NovoOrcamento() {
         setTemRascunho(true);
       }
     } catch {
-      localStorage.removeItem(CHAVE_RASCUNHO);
+      localStorage.removeItem(chave);
     }
+
     setRascunhoPronto(true);
   }, []);
 
@@ -176,7 +180,7 @@ export default function NovoOrcamento() {
     const timer = setTimeout(() => {
       try {
         if (!temConteudo) {
-          localStorage.removeItem(CHAVE_RASCUNHO);
+          localStorage.removeItem(chaveRascunho);
           setTemRascunho(false);
           setSalvoEm(null);
           return;
@@ -197,7 +201,7 @@ export default function NovoOrcamento() {
           fotos,
           itens,
         };
-        localStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(dados));
+        localStorage.setItem(chaveRascunho, JSON.stringify(dados));
         setTemRascunho(true);
         setSalvoEm(
           new Date().toLocaleTimeString("pt-BR", {
@@ -211,6 +215,7 @@ export default function NovoOrcamento() {
     return () => clearTimeout(timer);
   }, [
     rascunhoPronto,
+    chaveRascunho,
     clienteId,
     titulo,
     escopo,
@@ -228,8 +233,8 @@ export default function NovoOrcamento() {
   ]);
 
   function limparRascunho() {
-    if (!confirm("Apagar o rascunho e começar um orçamento do zero?")) return;
-    localStorage.removeItem(CHAVE_RASCUNHO);
+    if (!confirm("Apagar o rascunho e começar do zero?")) return;
+    localStorage.removeItem(chaveRascunho);
     setClienteId("");
     setTitulo("");
     setEscopo("");
@@ -327,8 +332,8 @@ export default function NovoOrcamento() {
         setEnviandoFoto(false);
         return;
       }
-      if (arquivo.size > 3 * 1024 * 1024) {
-        setErro("Cada foto precisa ter no máximo 3 MB.");
+      if (arquivo.size > 8 * 1024 * 1024) {
+        setErro("Cada foto precisa ter no máximo 8 MB.");
         setEnviandoFoto(false);
         return;
       }
@@ -400,30 +405,44 @@ export default function NovoOrcamento() {
       return;
     }
 
-    const { data: orc, error } = await supabase
-      .from("orcamentos")
-      .insert({
-        user_id: userId,
-        cliente_id: clienteId,
-        titulo: titulo.trim(),
-        descricao: escopo.trim() || null,
-        escopo: escopo.trim() || null,
-        custo_material: Number(custoMaterialItens.toFixed(2)),
-        custo_mao_obra: paraNumero(custoMaoObra),
-        custo_deslocamento: paraNumero(custoDeslocamento),
-        custo_indireto: paraNumero(custoIndireto),
-        custo_interno: Number(custoTotal.toFixed(2)),
-        margem_percentual: Number(margemReal.toFixed(2)),
-        valor_total: Number(totalComDesconto.toFixed(2)),
-        desconto_tipo: descontoAplicado > 0 ? descontoTipo : null,
-        desconto_valor: descontoAplicado > 0 ? descontoBruto : 0,
-        validade_dias: paraNumero(validade) || 15,
-        prazo_execucao: prazoExecucao.trim() || null,
-        forma_pagamento: formaPagamento.trim() || null,
-        garantia: garantia.trim() || null,
-      })
-      .select()
-      .single();
+    const dadosBase = {
+      user_id: userId,
+      cliente_id: clienteId,
+      titulo: titulo.trim(),
+      descricao: escopo.trim() || null,
+      escopo: escopo.trim() || null,
+      custo_material: Number(custoMaterialItens.toFixed(2)),
+      custo_mao_obra: paraNumero(custoMaoObra),
+      custo_deslocamento: paraNumero(custoDeslocamento),
+      custo_indireto: paraNumero(custoIndireto),
+      custo_interno: Number(custoTotal.toFixed(2)),
+      margem_percentual: Number(margemReal.toFixed(2)),
+      valor_total: Number(totalComDesconto.toFixed(2)),
+      desconto_tipo: descontoAplicado > 0 ? descontoTipo : null,
+      desconto_valor: descontoAplicado > 0 ? descontoBruto : 0,
+      validade_dias: paraNumero(validade) || 15,
+      prazo_execucao: prazoExecucao.trim() || null,
+      forma_pagamento: formaPagamento.trim() || null,
+      garantia: garantia.trim() || null,
+    };
+
+    async function inserir(comTipo: boolean) {
+      return supabase
+        .from("orcamentos")
+        .insert(
+          comTipo ? { ...dadosBase, tipo: ehPre ? "pre" : "orcamento" } : dadosBase
+        )
+        .select()
+        .single();
+    }
+
+    let resposta = await inserir(true);
+    if (resposta.error) {
+      resposta = await inserir(false);
+    }
+
+    const orc = resposta.data;
+    const error = resposta.error;
 
     if (error || !orc) {
       setSalvando(false);
@@ -469,7 +488,7 @@ export default function NovoOrcamento() {
       }
     }
 
-    localStorage.removeItem(CHAVE_RASCUNHO);
+    localStorage.removeItem(chaveRascunho);
     setTemRascunho(false);
     setSalvoEm(null);
 
@@ -477,7 +496,7 @@ export default function NovoOrcamento() {
   }
 
   const campo =
-    "w-full border border-[#D9D2C8] rounded-lg px-3 py-2 text-sm text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]";
+    "w-full border border-[#D9D2C8] rounded-lg px-3 py-2 text-base text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]";
   const moeda = (v: number) =>
     v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -485,30 +504,37 @@ export default function NovoOrcamento() {
     <div className="min-h-screen bg-[#FDFBF8]">
       <header className="bg-white border-b border-[#EDE7DF]">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#C2410C] flex items-center justify-center">
-              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-[#C2410C] flex items-center justify-center">
+              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
             </div>
-            <span className="text-lg font-bold text-[#1A1A1A]">OrçaPro</span>
+            <span className="text-xl font-bold text-[#1A1A1A]">OrçaPro</span>
           </Link>
-          <Link href="/dashboard" className="text-sm text-[#5A5A5A] hover:text-[#C2410C]">
+          <Link
+            href="/dashboard"
+            className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C] transition"
+          >
             Voltar ao painel
           </Link>
         </div>
       </header>
 
       <main className="max-w-4xl mx-auto px-6 py-8">
-        <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">Novo orçamento</h1>
-        <p className="text-sm text-[#5A5A5A] mb-3">
-          Preencha de cima para baixo. O sistema calcula o lucro e a margem sozinho.
+        <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">
+          {ehPre ? "Novo pré-orçamento" : "Novo orçamento"}
+        </h1>
+        <p className="text-base text-[#5A5A5A] mb-3">
+          {ehPre
+            ? "Estimativa rápida. Você pode detalhar e completar depois."
+            : "Preencha de cima para baixo. O sistema calcula o lucro e a margem sozinho."}
         </p>
 
-        <div className="flex flex-wrap items-center gap-3 mb-6 min-h-[24px]">
+        <div className="flex flex-wrap items-center gap-3 mb-6 min-h-[26px]">
           {temRascunho && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 px-2.5 py-1 rounded-full">
-              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-green-700 bg-green-50 border border-green-200 px-2.5 py-1 rounded-full">
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
               </svg>
               Rascunho salvo{salvoEm ? ` às ${salvoEm}` : ""}
@@ -518,7 +544,7 @@ export default function NovoOrcamento() {
             <button
               type="button"
               onClick={limparRascunho}
-              className="text-xs text-[#5A5A5A] hover:text-red-600 underline"
+              className="text-sm text-[#5A5A5A] hover:text-red-600 underline"
             >
               Limpar rascunho
             </button>
@@ -527,18 +553,18 @@ export default function NovoOrcamento() {
 
         <form onSubmit={salvar} className="space-y-5">
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 1
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Dados do serviço</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">Dados do serviço</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               Quem é o cliente e qual serviço você vai executar.
             </p>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Título do orçamento *
                 </label>
                 <input
@@ -548,13 +574,13 @@ export default function NovoOrcamento() {
                   placeholder="Ex: Reforma completa do banheiro"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Um nome curto que identifique a obra. Aparece no topo do PDF.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                  <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                     Cliente *
                   </label>
                   <select
@@ -570,20 +596,20 @@ export default function NovoOrcamento() {
                     ))}
                   </select>
                   {clientes.length === 0 ? (
-                    <p className="text-xs text-[#C2410C] mt-1">
+                    <p className="text-sm text-[#C2410C] mt-1">
                       Nenhum cliente cadastrado.{" "}
                       <Link href="/clientes" className="underline font-medium">
                         Cadastrar cliente
                       </Link>
                     </p>
                   ) : (
-                    <p className="text-xs text-[#5A5A5A] mt-1">
+                    <p className="text-sm text-[#5A5A5A] mt-1">
                       Obrigatório. Os dados do cadastro vão no PDF.
                     </p>
                   )}
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                  <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                     Validade da proposta (dias)
                   </label>
                   <input
@@ -594,13 +620,13 @@ export default function NovoOrcamento() {
                     placeholder="15"
                     className={campo}
                   />
-                  <p className="text-xs text-[#5A5A5A] mt-1">
+                  <p className="text-sm text-[#5A5A5A] mt-1">
                     Quantos dias o preço vale. O padrão é 15.
                   </p>
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Escopo do serviço
                 </label>
                 <textarea
@@ -610,7 +636,7 @@ export default function NovoOrcamento() {
                   placeholder={"Descreva tudo que está incluso. Ex:\n- Demolição do revestimento antigo\n- Troca da tubulação de água e esgoto\n- Impermeabilização do box\n- Assentamento de 24 m² de porcelanato\n- Instalação de louças e metais"}
                   className={`${campo} resize-none`}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Liste item por item o que está incluso. Quanto mais detalhado, menos discussão depois da entrega.
                 </p>
               </div>
@@ -618,13 +644,13 @@ export default function NovoOrcamento() {
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 2
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Itens do orçamento</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">Itens do orçamento</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               O que o cliente está pagando. O valor unitário é o preço que ele vê.
             </p>
             <div className="space-y-3">
@@ -634,21 +660,21 @@ export default function NovoOrcamento() {
                 return (
                   <div key={i} className="border border-[#F2EDE6] rounded-lg p-3 space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#5A5A5A]">
+                      <span className="text-base font-semibold text-[#1A1A1A]">
                         Item {i + 1}
                       </span>
                       {itens.length > 1 && (
                         <button
                           type="button"
                           onClick={() => removerItem(i)}
-                          className="text-xs text-[#5A5A5A] hover:text-red-600"
+                          className="text-sm font-medium text-[#5A5A5A] hover:text-red-600"
                         >
                           Remover item
                         </button>
                       )}
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                      <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                         Descrição do item
                       </label>
                       <input
@@ -661,7 +687,7 @@ export default function NovoOrcamento() {
                     </div>
                     <div className="grid grid-cols-12 gap-2">
                       <div className="col-span-3">
-                        <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                        <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                           Quantidade
                         </label>
                         <input
@@ -674,7 +700,7 @@ export default function NovoOrcamento() {
                         />
                       </div>
                       <div className="col-span-3">
-                        <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                        <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                           Unidade
                         </label>
                         <input
@@ -686,7 +712,7 @@ export default function NovoOrcamento() {
                         />
                       </div>
                       <div className="col-span-6">
-                        <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                        <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                           Valor unitário (R$) *
                         </label>
                         <input
@@ -703,7 +729,7 @@ export default function NovoOrcamento() {
                     </div>
                     <div className="grid grid-cols-12 gap-2">
                       <div className="col-span-6">
-                        <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                        <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                           Este item inclui material?
                         </label>
                         <select
@@ -719,7 +745,7 @@ export default function NovoOrcamento() {
                       </div>
                       {item.material_incluso && (
                         <div className="col-span-6">
-                          <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                          <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                             Quanto você gastou de material (R$)
                           </label>
                           <input
@@ -732,17 +758,17 @@ export default function NovoOrcamento() {
                             placeholder="Ex: 45,00"
                             className={campo}
                           />
-                          <p className="text-xs text-[#5A5A5A] mt-1">
+                          <p className="text-sm text-[#5A5A5A] mt-1">
                             Custo interno. Não aparece no PDF.
                           </p>
                         </div>
                       )}
                     </div>
                     <div className="flex justify-between items-center pt-2 border-t border-[#F2EDE6]">
-                      <span className="text-xs text-[#5A5A5A]">
+                      <span className="text-sm text-[#5A5A5A]">
                         Quantidade × valor unitário
                       </span>
-                      <strong className="text-sm text-[#1A1A1A]">{moeda(totalItem)}</strong>
+                      <strong className="text-base text-[#1A1A1A]">{moeda(totalItem)}</strong>
                     </div>
                   </div>
                 );
@@ -751,29 +777,29 @@ export default function NovoOrcamento() {
             <button
               type="button"
               onClick={adicionarItem}
-              className="mt-3 text-sm font-medium text-[#C2410C] hover:underline"
+              className="mt-3 text-base font-medium text-[#C2410C] hover:underline"
             >
               + Adicionar outro item
             </button>
-            <div className="mt-4 pt-3 border-t border-[#F2EDE6] flex justify-between text-sm">
+            <div className="mt-4 pt-3 border-t border-[#F2EDE6] flex justify-between text-base">
               <span className="text-[#5A5A5A]">Soma dos itens</span>
               <strong className="text-[#1A1A1A]">{moeda(totalItens)}</strong>
             </div>
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 3
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Custos internos</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">Custos internos</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               O que você paga e o cliente não vê. Deixe em branco se não houver.
             </p>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                   Mão de obra (R$)
                 </label>
                 <input
@@ -784,12 +810,12 @@ export default function NovoOrcamento() {
                   placeholder="0,00"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Diária do ajudante, por exemplo.
                 </p>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                   Deslocamento (R$)
                 </label>
                 <input
@@ -800,12 +826,12 @@ export default function NovoOrcamento() {
                   placeholder="0,00"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Combustível, pedágio, estacionamento.
                 </p>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
                   Custo indireto (R$)
                 </label>
                 <input
@@ -816,7 +842,7 @@ export default function NovoOrcamento() {
                   placeholder="0,00"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Ferramenta gasta, EPI, imposto.
                 </p>
               </div>
@@ -824,16 +850,16 @@ export default function NovoOrcamento() {
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 4
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Resultado</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">Resultado</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               Calculado automaticamente. Confira antes de salvar.
             </p>
-            <div className="space-y-1 text-sm">
+            <div className="space-y-1 text-base">
               <div className="flex justify-between text-[#5A5A5A]">
                 <span>Material dos itens</span>
                 <span>{moeda(custoMaterialItens)}</span>
@@ -846,7 +872,7 @@ export default function NovoOrcamento() {
                 <span>Custo total</span>
                 <span>{moeda(custoTotal)}</span>
               </div>
-              <div className="flex justify-between text-lg font-bold text-[#1A1A1A] pt-2">
+              <div className="flex justify-between text-xl font-bold text-[#1A1A1A] pt-2">
                 <span>Preço ao cliente</span>
                 <span>{moeda(precoCliente)}</span>
               </div>
@@ -868,7 +894,7 @@ export default function NovoOrcamento() {
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-[#F2EDE6]">
-              <p className="text-xs font-semibold text-[#1A1A1A] mb-2">
+              <p className="text-base font-semibold text-[#1A1A1A] mb-2">
                 Desconto para o cliente
               </p>
               <div className="grid grid-cols-12 gap-2">
@@ -895,12 +921,12 @@ export default function NovoOrcamento() {
                   />
                 </div>
               </div>
-              <p className="text-xs text-[#5A5A5A] mt-1">
+              <p className="text-sm text-[#5A5A5A] mt-1">
                 Aparece no PDF como Subtotal, Desconto e Total. Deixe vazio se não houver.
               </p>
             </div>
             {descontoAplicado > 0 && (
-              <div className="mt-3 bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2 space-y-1 text-sm">
+              <div className="mt-3 bg-[#FDFBF8] border border-[#EDE7DF] rounded-lg px-3 py-2 space-y-1 text-base">
                 <div className="flex justify-between text-[#5A5A5A]">
                   <span>Subtotal</span>
                   <span>{moeda(precoCliente)}</span>
@@ -917,7 +943,7 @@ export default function NovoOrcamento() {
             )}
             {margemBaixa && (
               <div className="mt-3 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                <p className="text-sm text-red-700 font-medium">
+                <p className="text-base text-red-700 font-medium">
                   Margem abaixo de 20%. Revise o preço ou reduza o custo antes de enviar.
                 </p>
               </div>
@@ -925,18 +951,18 @@ export default function NovoOrcamento() {
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 5
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Condições</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">Condições</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               As regras do combinado. Tudo isso aparece no PDF.
             </p>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Prazo de execução
                 </label>
                 <input
@@ -946,12 +972,12 @@ export default function NovoOrcamento() {
                   placeholder="Ex: 15 dias úteis após a aprovação"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Quanto tempo leva para entregar a obra.
                 </p>
               </div>
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Forma de pagamento
                 </label>
                 <input
@@ -961,12 +987,12 @@ export default function NovoOrcamento() {
                   placeholder="Ex: 50% na aprovação e 50% na entrega"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Como e quando o cliente paga. Evita calote.
                 </p>
               </div>
               <div>
-                <label className="block text-sm font-medium text-[#1A1A1A] mb-1">
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
                   Garantia
                 </label>
                 <input
@@ -976,7 +1002,7 @@ export default function NovoOrcamento() {
                   placeholder="Ex: 90 dias para defeitos de execução"
                   className={campo}
                 />
-                <p className="text-xs text-[#5A5A5A] mt-1">
+                <p className="text-sm text-[#5A5A5A] mt-1">
                   Prazo que você cobre defeitos do serviço.
                 </p>
               </div>
@@ -984,13 +1010,13 @@ export default function NovoOrcamento() {
           </section>
 
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="w-6 h-6 rounded-full bg-[#C2410C] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="w-7 h-7 rounded-full bg-[#C2410C] text-white text-sm font-bold flex items-center justify-center shrink-0">
                 6
               </span>
-              <h2 className="font-semibold text-[#1A1A1A]">Fotos do serviço</h2>
+              <h2 className="text-lg font-semibold text-[#1A1A1A]">Fotos do serviço</h2>
             </div>
-            <p className="text-xs text-[#5A5A5A] mb-4 ml-8">
+            <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               Até 4 fotos. A descrição de cada uma sai embaixo da imagem no PDF.
             </p>
             <div className="grid grid-cols-2 gap-3">
@@ -1009,7 +1035,7 @@ export default function NovoOrcamento() {
                     <button
                       type="button"
                       onClick={() => removerFoto(foto.url)}
-                      className="absolute top-2 right-2 bg-white/90 text-xs text-[#5A5A5A] px-2 py-1 rounded hover:text-red-600"
+                      className="absolute top-2 right-2 bg-white/90 text-sm font-medium text-[#5A5A5A] px-2 py-1 rounded hover:text-red-600"
                     >
                       Remover
                     </button>
@@ -1023,7 +1049,7 @@ export default function NovoOrcamento() {
                       }
                       placeholder={`Descrição da foto ${idx + 1}`}
                       maxLength={80}
-                      className="w-full border border-[#D9D2C8] rounded-md px-2 py-1.5 text-xs text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
+                      className="w-full border border-[#D9D2C8] rounded-md px-2 py-2 text-sm text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
                     />
                   </div>
                 </div>
@@ -1036,7 +1062,7 @@ export default function NovoOrcamento() {
                   className="aspect-square border-2 border-dashed border-[#D9D2C8] rounded-lg flex flex-col items-center justify-center hover:border-[#C2410C] transition disabled:opacity-60"
                 >
                   <span className="text-2xl text-[#C2410C]">+</span>
-                  <span className="text-xs text-[#5A5A5A] mt-1">
+                  <span className="text-sm text-[#5A5A5A] mt-1">
                     {enviandoFoto ? "Enviando..." : "Adicionar foto"}
                   </span>
                 </button>
@@ -1053,7 +1079,7 @@ export default function NovoOrcamento() {
           </section>
 
           {erro && (
-            <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5">
+            <p className="text-base text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5">
               {erro}
             </p>
           )}
@@ -1061,16 +1087,20 @@ export default function NovoOrcamento() {
           <div className="flex gap-3">
             <Link
               href="/dashboard"
-              className="flex-1 text-center border border-[#D9D2C8] text-[#5A5A5A] font-medium py-3 rounded-lg hover:bg-white transition"
+              className="flex-1 text-center border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium py-3 rounded-lg hover:bg-white transition"
             >
               Cancelar
             </Link>
             <button
               type="submit"
               disabled={salvando}
-              className="flex-1 bg-[#C2410C] text-white font-medium py-3 rounded-lg hover:bg-[#9A3412] transition disabled:opacity-60"
+              className="flex-1 bg-[#C2410C] text-white text-base font-medium py-3 rounded-lg hover:bg-[#9A3412] transition disabled:opacity-60"
             >
-              {salvando ? "Salvando..." : "Salvar orçamento"}
+              {salvando
+                ? "Salvando..."
+                : ehPre
+                ? "Salvar pré-orçamento"
+                : "Salvar orçamento"}
             </button>
           </div>
         </form>
