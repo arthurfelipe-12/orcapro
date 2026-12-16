@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import BotaoPdf from "./pdf";
-import BotaoWhatsApp from "./whatsapp";
 
 type Cliente = {
   nome: string;
@@ -493,22 +492,17 @@ function DetalheOrcamentoConteudo() {
             }}
           />
           <Link
-            href={`/ordens-servico/nova?orcamento=${orcamento.id}`}
+            href={`/orcamentos?id=${orcamento.id}`}
             className="border border-[#C2410C] text-[#C2410C] text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#FDFBF8] transition"
+          >
+            Editar
+          </Link>
+          <Link
+            href={`/ordens-servico/nova?orcamento=${orcamento.id}`}
+            className="border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium px-4 py-2.5 rounded-lg hover:bg-white transition"
           >
             + Ordem de serviço
           </Link>
-          <BotaoWhatsApp
-            dados={{
-              cliente: orcamento.clientes?.nome || "Cliente",
-              titulo: orcamento.titulo,
-              valor_total: Number(orcamento.valor_total),
-              empresa: empresa.nome,
-              validade_dias: orcamento.validade_dias,
-              prazo_execucao: orcamento.prazo_execucao,
-              forma_pagamento: orcamento.forma_pagamento,
-            }}
-          />
           <select
             value={orcamento.status || "pendente"}
             onChange={(e) => mudarStatus(e.target.value)}

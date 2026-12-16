@@ -146,10 +146,6 @@ export default function ListaOrcamentos() {
   const novoHref = aba === "pre" ? "/orcamentos?tipo=pre" : "/orcamentos/escolher";
   const vazioTitulo =
     aba === "pre" ? "Nenhum pré-orçamento ainda" : "Nenhum orçamento ainda";
-  const vazioTexto =
-    aba === "pre"
-      ? "Crie o primeiro e ele aparece aqui."
-      : "Crie o primeiro e ele aparece aqui.";
   const vazioBotao = aba === "pre" ? "Criar pré-orçamento" : "Criar orçamento";
 
   return (
@@ -246,7 +242,9 @@ export default function ListaOrcamentos() {
         ) : visiveis.length === 0 ? (
           <div className="bg-white border border-[#EDE7DF] rounded-2xl p-10 text-center">
             <p className="text-lg font-medium text-[#1A1A1A] mb-1">{vazioTitulo}</p>
-            <p className="text-base text-[#5A5A5A] mb-4">{vazioTexto}</p>
+            <p className="text-base text-[#5A5A5A] mb-4">
+              Crie o primeiro e ele aparece aqui.
+            </p>
             <Link
               href={novoHref}
               className="inline-block bg-[#C2410C] text-white text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#9A3412] transition"
@@ -305,6 +303,12 @@ export default function ListaOrcamentos() {
                       className="text-sm font-medium text-[#C2410C] hover:underline"
                     >
                       Abrir
+                    </Link>
+                    <Link
+                      href={`/orcamentos?id=${o.id}`}
+                      className="text-sm font-medium text-[#5A5A5A] hover:text-[#C2410C]"
+                    >
+                      Editar
                     </Link>
                     <button
                       type="button"

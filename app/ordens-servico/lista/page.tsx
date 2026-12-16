@@ -58,6 +58,9 @@ export default function ListaOs() {
       year: "numeric",
     });
 
+  const rotuloStatus = (s: string | null) =>
+    s === "aprovado" ? "Aprovado" : s === "recusado" ? "Recusado" : "Pendente";
+
   if (carregando) {
     return (
       <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
@@ -121,10 +124,9 @@ export default function ListaOs() {
         ) : (
           <div className="space-y-2">
             {ordens.map((os) => (
-              <Link
+              <div
                 key={os.id}
-                href={`/ordens-servico/${os.id}`}
-                className="block bg-white border border-[#EDE7DF] rounded-xl p-4 hover:border-[#C2410C] transition"
+                className="bg-white border border-[#EDE7DF] rounded-xl p-4 hover:border-[#C2410C] transition"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
@@ -143,15 +145,26 @@ export default function ListaOs() {
                       {moeda(os.valor_final)}
                     </p>
                     <p className="text-xs text-[#5A5A5A] mt-1">
-                      {os.status === "aprovado"
-                        ? "Aprovado"
-                        : os.status === "recusado"
-                        ? "Recusado"
-                        : "Pendente"}
+                      {rotuloStatus(os.status)}
                     </p>
                   </div>
                 </div>
-              </Link>
+
+                <div className="flex items-center gap-3 mt-3 pt-3 border-t border-[#F2EDE6]">
+                  <Link
+                    href={`/ordens-servico/${os.id}`}
+                    className="text-sm font-medium text-[#C2410C] hover:underline"
+                  >
+                    Abrir
+                  </Link>
+                  <Link
+                    href={`/ordens-servico/nova?id=${os.id}`}
+                    className="text-sm font-medium text-[#5A5A5A] hover:text-[#C2410C]"
+                  >
+                    Editar
+                  </Link>
+                </div>
+              </div>
             ))}
           </div>
         )}
