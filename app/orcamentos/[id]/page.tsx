@@ -96,7 +96,7 @@ function DetalheOrcamentoConteudo() {
       .single();
 
     if (error || !orc) {
-      setErro("Orçamento não encontrado.");
+      setErro("Documento não encontrado.");
       setCarregando(false);
       return;
     }
@@ -199,7 +199,7 @@ function DetalheOrcamentoConteudo() {
       <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
         <div className="text-center">
           <p className="text-base text-[#1A1A1A] font-medium mb-3">
-            {erro || "Orçamento não encontrado."}
+            {erro || "Documento não encontrado."}
           </p>
           <Link href="/orcamentos/lista" className="text-base text-[#C2410C] hover:underline">
             Voltar para a lista
@@ -210,6 +210,14 @@ function DetalheOrcamentoConteudo() {
   }
 
   const ehPre = orcamento.tipo === "pre";
+  const ehOs = orcamento.tipo === "os";
+
+  const rotuloDocumento = ehOs
+    ? "Ordem de serviço"
+    : ehPre
+    ? "Pré-orçamento"
+    : "Orçamento";
+
   const margem = Number(orcamento.margem_percentual || 0);
   const margemBaixa = margem < 20;
   const custoInterno = Number(orcamento.custo_interno || 0);
@@ -256,7 +264,7 @@ function DetalheOrcamentoConteudo() {
         <div className="flex items-start justify-between gap-4 mb-6">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#C2410C] mb-1 uppercase tracking-wide">
-              {ehPre ? "Pré-orçamento" : "Orçamento"}
+              {rotuloDocumento}
             </p>
             <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">{orcamento.titulo}</h1>
             <p className="text-base text-[#5A5A5A]">
@@ -341,7 +349,6 @@ function DetalheOrcamentoConteudo() {
               ))}
             </div>
           )}
-
           <div className="mt-4 pt-3 border-t border-[#F2EDE6] space-y-1">
             {Number(orcamento.desconto_valor || 0) > 0 && (
               <>
@@ -430,11 +437,11 @@ function DetalheOrcamentoConteudo() {
         {(orcamento.prazo_execucao ||
           orcamento.forma_pagamento ||
           orcamento.garantia ||
-          orcamento.validade_dias) && (
+          (!ehOs && orcamento.validade_dias)) && (
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
             <h2 className="text-lg font-semibold text-[#1A1A1A] mb-3">Condições</h2>
             <div className="space-y-2 text-base">
-              {orcamento.validade_dias && (
+              {!ehOs && orcamento.validade_dias && (
                 <div className="flex justify-between">
                   <span className="text-[#5A5A5A]">Validade da proposta</span>
                   <span className="text-[#1A1A1A]">{orcamento.validade_dias} dias</span>
@@ -492,17 +499,19 @@ function DetalheOrcamentoConteudo() {
             }}
           />
           <Link
-            href={`/orcamentos?id=${orcamento.id}`}
+            href={`/novo?id=${orcamento.id}`}
             className="border border-[#C2410C] text-[#C2410C] text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#FDFBF8] transition"
           >
             Editar
           </Link>
-          <Link
-            href={`/ordens-servico/nova?orcamento=${orcamento.id}`}
-            className="border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium px-4 py-2.5 rounded-lg hover:bg-white transition"
-          >
-            + Ordem de serviço
-          </Link>
+          {!ehOs && (
+            <Link
+              href={`/novo?tipo=os&orcamento=${orcamento.id}`}
+              className="border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium px-4 py-2.5 rounded-lg hover:bg-white transition"
+            >
+              + Ordem de serviço
+            </Link>
+          )}
           <select
             value={orcamento.status || "pendente"}
             onChange={(e) => mudarStatus(e.target.value)}

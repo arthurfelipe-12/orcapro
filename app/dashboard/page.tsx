@@ -22,8 +22,9 @@ export default function Dashboard() {
   const [nomeEmpresa, setNomeEmpresa] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [totalOrcamentos, setTotalOrcamentos] = useState(0);
-  const [totalClientes, setTotalClientes] = useState(0);
+  const [totalPre, setTotalPre] = useState(0);
   const [totalOs, setTotalOs] = useState(0);
+  const [totalClientes, setTotalClientes] = useState(0);
   const [valorAprovado, setValorAprovado] = useState(0);
 
   useEffect(() => {
@@ -78,21 +79,30 @@ export default function Dashboard() {
 
       const { count: qtdOrcamentos } = await supabase
         .from("orcamentos")
-        .select("*", { count: "exact", head: true });
+        .select("*", { count: "exact", head: true })
+        .or("tipo.eq.orcamento,tipo.is.null");
 
       setTotalOrcamentos(qtdOrcamentos || 0);
+
+      const { count: qtdPre } = await supabase
+        .from("orcamentos")
+        .select("*", { count: "exact", head: true })
+        .eq("tipo", "pre");
+
+      setTotalPre(qtdPre || 0);
+
+      const { count: qtdOs } = await supabase
+        .from("orcamentos")
+        .select("*", { count: "exact", head: true })
+        .eq("tipo", "os");
+
+      setTotalOs(qtdOs || 0);
 
       const { count: qtdClientes } = await supabase
         .from("clientes")
         .select("*", { count: "exact", head: true });
 
       setTotalClientes(qtdClientes || 0);
-
-      const { count: qtdOs } = await supabase
-        .from("ordens_servico")
-        .select("*", { count: "exact", head: true });
-
-      setTotalOs(qtdOs || 0);
 
       const { data: aprovados } = await supabase
         .from("orcamentos")
@@ -172,15 +182,22 @@ export default function Dashboard() {
           </p>
         )}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
             <p className="text-sm text-[#5A5A5A] mb-1">Orçamentos</p>
             <p className="text-2xl font-bold text-[#1A1A1A]">{totalOrcamentos}</p>
           </div>
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
+            <p className="text-sm text-[#5A5A5A] mb-1">Pré-orçamentos</p>
+            <p className="text-2xl font-bold text-[#1A1A1A]">{totalPre}</p>
+          </div>
+          <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
             <p className="text-sm text-[#5A5A5A] mb-1">Ordens de serviço</p>
             <p className="text-2xl font-bold text-[#1A1A1A]">{totalOs}</p>
           </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 mb-8">
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
             <p className="text-sm text-[#5A5A5A] mb-1">Clientes</p>
             <p className="text-2xl font-bold text-[#1A1A1A]">{totalClientes}</p>
@@ -193,10 +210,10 @@ export default function Dashboard() {
 
         <div className="grid sm:grid-cols-2 gap-3">
           <Link
-            href="/orcamentos/escolher"
+            href="/novo"
             className="sm:col-span-2 bg-[#C2410C] text-white text-base font-medium px-5 py-4 rounded-xl hover:bg-[#9A3412] transition text-center"
           >
-            + Novo orçamento
+            + Novo documento
           </Link>
           <Link
             href="/orcamentos/lista"
@@ -205,7 +222,13 @@ export default function Dashboard() {
             Ver meus orçamentos
           </Link>
           <Link
-            href="/ordens-servico/lista"
+            href="/orcamentos/lista?aba=pre"
+            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] text-base font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
+          >
+            Ver pré-orçamentos
+          </Link>
+          <Link
+            href="/orcamentos/lista?aba=os"
             className="bg-white border border-[#EDE7DF] text-[#1A1A1A] text-base font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
           >
             Ver ordens de serviço

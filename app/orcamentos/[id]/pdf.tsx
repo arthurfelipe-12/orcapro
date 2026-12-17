@@ -99,10 +99,22 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     typeof dados.cliente === "string" ? { nome: dados.cliente } : dados.cliente;
 
   const ehPre = dados.tipo === "pre";
-  const rotuloDocumento = ehPre ? "Pré-orçamento" : "Orçamento de serviço";
-  const prefixoArquivo = ehPre ? "pre-orcamento" : "orcamento";
+  const ehOs = dados.tipo === "os";
+
+  const rotuloDocumento = ehOs
+    ? "Ordem de serviço"
+    : ehPre
+    ? "Pré-orçamento"
+    : "Orçamento de serviço";
+
+  const prefixoArquivo = ehOs
+    ? "ordem-servico"
+    : ehPre
+    ? "pre-orcamento"
+    : "orcamento";
 
   const info = dados.empresaInfo || {};
+
   const linhaContato = [
     info.telefone,
     info.documento ? `CNPJ/CPF ${info.documento}` : null,
@@ -181,7 +193,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
       "",
       `Segue o ${rotuloDocumento.toLowerCase()} referente a "${dados.titulo}".`,
       `Valor total: ${moeda(totalFinal)}.`,
-      dados.validade_dias ? `Validade: ${dados.validade_dias} dias.` : "",
+      dados.validade_dias && !ehOs ? `Validade: ${dados.validade_dias} dias.` : "",
       "",
       "Qualquer dúvida estou à disposição.",
       dados.empresa,
@@ -283,7 +295,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
       </div>`;
 
     const condicoes = [
-      dados.validade_dias
+      dados.validade_dias && !ehOs
         ? `<p style="margin:0 0 6px;font-size:12px;"><strong>Validade da proposta:</strong> ${dados.validade_dias} dias</p>`
         : "",
       dados.prazo_execucao
@@ -318,7 +330,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
             <span>${moeda(totalFinal)}</span>
           </div>`;
 
-    const htmlOrcamento = `
+    const htmlDocumento = `
       <div style="position:relative;">
         ${selo}
         <div style="position:relative;">
@@ -366,7 +378,9 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
           <div style="border-top:1px solid #E5E5E5;padding-top:16px;margin-top:32px;">
             <p style="margin:0 0 28px;font-size:11px;color:#777;line-height:1.5;">
               ${
-                ehPre
+                ehOs
+                  ? "Esta ordem de serviço registra um serviço adicional não previsto no orçamento original."
+                  : ehPre
                   ? "Este pré-orçamento é uma estimativa inicial e pode sofrer ajuste após visita técnica e detalhamento dos itens."
                   : "Este orçamento é válido conforme o prazo indicado acima."
               } A aprovação pode ser feita por WhatsApp ou e-mail.
@@ -394,9 +408,9 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
       </div>
     `;
 
-    const imgOrcamento = await capturar(htmlOrcamento);
+    const imgDocumento = await capturar(htmlDocumento);
     const pdf = new jsPDF("p", "mm", "a4");
-    desenharPaginas(pdf, imgOrcamento, await alturaDaImagem(imgOrcamento));
+    desenharPaginas(pdf, imgDocumento, await alturaDaImagem(imgDocumento));
 
     if (dados.fotos && dados.fotos.length > 0) {
       const htmlFotos = `
