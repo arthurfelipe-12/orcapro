@@ -52,11 +52,28 @@ type Rascunho = {
   fotos: Foto[];
 };
 
+const OS_COMPLETO =
+  "id, orcamento_id, numero, ano, titulo, cliente_id, cliente_nome, cliente_telefone, cliente_documento, cliente_endereco, contratempo, servico_extra, valor_extra, desconto_tipo, desconto_valor, valor_final, prazo_extra, forma_pagamento, status, created_at";
+
+const OS_MINIMO = "id, numero, ano, titulo, valor_final";
+
 function paraNumero(texto: string): number {
   if (!texto) return 0;
   const limpo = texto.replace(/\./g, "").replace(",", ".");
   const n = Number(limpo);
   return isNaN(n) ? 0 : n;
+}
+
+function texto(valor: unknown, padrao = ""): string {
+  if (valor === null || valor === undefined) return padrao;
+  return String(valor);
+}
+
+function dinheiroCampo(valor: unknown): string {
+  if (valor === null || valor === undefined || valor === "") return "";
+  const n = Number(valor);
+  if (isNaN(n) || n === 0) return "";
+  return n.toFixed(2).replace(".", ",");
 }
 
 function leituraFotos(valor: unknown): Foto[] {
@@ -82,6 +99,12 @@ function NovaOsConteudo() {
   const inputFoto = useRef<HTMLInputElement>(null);
   const restaurado = useRef(false);
 
+  const [idEdicao, setIdEdicao] = useState("");
+  const [carregandoEdicao, setCarregandoEdicao] = useState(false);
+  const [bloqueado, setBloqueado] = useState(false);
+  const [avisoLeitura, setAvisoLeitura] = useState("");
+  const [fotosCarregadas, setFotosCarregadas] = useState(true);
+
   const [orcamentos, setOrcamentos] = useState<Orcamento[]>([]);
   const [clientes, setClientes] = useState<ClienteDados[]>([]);
   const [salvando, setSalvando] = useState(false);
@@ -98,7 +121,6 @@ function NovaOsConteudo() {
   const [clienteTelefone, setClienteTelefone] = useState("");
   const [clienteDocumento, setClienteDocumento] = useState("");
   const [clienteEndereco, setClienteEndereco] = useState("");
-
   const [contratempo, setContratempo] = useState("");
   const [servicoExtra, setServicoExtra] = useState("");
   const [valorExtra, setValorExtra] = useState("");
@@ -106,7 +128,6 @@ function NovaOsConteudo() {
   const [descontoValor, setDescontoValor] = useState("");
   const [prazoExtra, setPrazoExtra] = useState("");
   const [formaPagamento, setFormaPagamento] = useState("");
-
   const [fotos, setFotos] = useState<Foto[]>([]);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
 
@@ -114,11 +135,23 @@ function NovaOsConteudo() {
   const [temRascunho, setTemRascunho] = useState(false);
   const [salvoEm, setSalvoEm] = useState<string | null>(null);
 
+  const ehEdicao = idEdicao !== "";
+
   useEffect(() => {
     if (restaurado.current) return;
     restaurado.current = true;
 
     carregarDados();
+
+    const id = searchParams.get("id") || "";
+
+    if (id) {
+      setIdEdicao(id);
+      setCarregandoEdicao(true);
+      carregarParaEdicao(id);
+      setRascunhoPronto(true);
+      return;
+    }
 
     try {
       const bruto = localStorage.getItem(CHAVE_RASCUNHO);
@@ -166,6 +199,7 @@ function NovaOsConteudo() {
 
   useEffect(() => {
     if (!rascunhoPronto) return;
+    if (ehEdicao) return;
 
     const temConteudo =
       orcamentoId.trim() !== "" ||
@@ -224,6 +258,7 @@ function NovaOsConteudo() {
     return () => clearTimeout(timer);
   }, [
     rascunhoPronto,
+    ehEdicao,
     orcamentoId,
     titulo,
     usarClienteDoOrcamento,
@@ -292,6 +327,98 @@ function NovaOsConteudo() {
     setClientes((clis as unknown as ClienteDados[]) || []);
   }
 
+  async function carregarParaEdicao(osId: string) {
+    const { data: sessao } = await supabase.auth.getSession();
+    if (!sessao.session) {
+      router.push("/login");
+      return;
+    }
+
+    let registro: Record<string, unknown> | null = null;
+    let parcial = false;
+
+    for (const campos of [OS_COMPLETO, OS_MINIMO]) {
+      const { data, error } = await supabase
+        .from("ordens_servico")
+        .select(campos)
+        .eq("id", osId)
+        .single();
+
+      if (!error && data) {
+        registro = data as unknown as Record<string, unknown>;
+        parcial = campos !== OS_COMPLETO;
+        break;
+      }
+    }
+
+    if (!registro) {
+      setBloqueado(true);
+      setErro(
+        "Não foi possível ler esta ordem de serviço. A edição foi bloqueada para não apagar nada."
+      );
+      setCarregandoEdicao(false);
+      return;
+    }
+
+    setAvisoLeitura(
+      parcial
+        ? "Alguns campos não puderam ser lidos do banco. Confira os valores antes de salvar."
+        : ""
+    );
+
+    setOrcamentoId(texto(registro.orcamento_id));
+    setTitulo(texto(registro.titulo));
+    setContratempo(texto(registro.contratempo));
+    setServicoExtra(texto(registro.servico_extra));
+    setValorExtra(dinheiroCampo(registro.valor_extra));
+    setPrazoExtra(texto(registro.prazo_extra));
+    setFormaPagamento(texto(registro.forma_pagamento));
+    setDescontoTipo(
+      registro.desconto_tipo === "percentual" ? "percentual" : "valor"
+    );
+    setDescontoValor(dinheiroCampo(registro.desconto_valor));
+
+    const idClienteSalvo = texto(registro.cliente_id);
+    const nomeSalvo = texto(registro.cliente_nome);
+
+    setClienteId(idClienteSalvo);
+    setClienteNome(nomeSalvo);
+    setClienteTelefone(texto(registro.cliente_telefone));
+    setClienteDocumento(texto(registro.cliente_documento));
+    setClienteEndereco(texto(registro.cliente_endereco));
+
+    if (idClienteSalvo) {
+      setModoCliente("cadastrado");
+    } else if (nomeSalvo) {
+      setModoCliente("avulso");
+    } else {
+      setModoCliente("cadastrado");
+    }
+
+    setUsarClienteDoOrcamento(false);
+
+    const { data: imgs, error: erroImgs } = await supabase
+      .from("ordem_servico_imagens")
+      .select("url, descricao")
+      .eq("ordem_servico_id", osId)
+      .order("ordem");
+
+    if (erroImgs) {
+      setFotosCarregadas(false);
+      setFotos([]);
+    } else {
+      setFotosCarregadas(true);
+      setFotos(
+        (imgs || []).map((f) => ({
+          url: f.url as string,
+          descricao: (f.descricao as string) || "",
+        }))
+      );
+    }
+
+    setCarregandoEdicao(false);
+  }
+
   const vinculado = orcamentoId !== "";
   const orcamentoEscolhido = orcamentos.find((o) => o.id === orcamentoId);
   const clienteDoOrcamento = orcamentoEscolhido?.clientes ?? null;
@@ -337,6 +464,7 @@ function NovaOsConteudo() {
   async function enviarFoto(e: React.ChangeEvent<HTMLInputElement>) {
     const arquivos = Array.from(e.target.files || []);
     if (arquivos.length === 0) return;
+
     setErro("");
 
     if (fotos.length + arquivos.length > 4) {
@@ -345,6 +473,7 @@ function NovaOsConteudo() {
     }
 
     setEnviandoFoto(true);
+
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
     if (!userId) {
@@ -353,6 +482,7 @@ function NovaOsConteudo() {
     }
 
     const novas: Foto[] = [];
+
     for (const arquivo of arquivos) {
       if (!arquivo.type.startsWith("image/")) {
         setErro("Todos os arquivos precisam ser imagens.");
@@ -364,18 +494,22 @@ function NovaOsConteudo() {
         setEnviandoFoto(false);
         return;
       }
+
       const extensao = arquivo.name.split(".").pop() || "jpg";
       const caminho = `${userId}/os-${Date.now()}-${Math.random()
         .toString(36)
         .slice(2, 8)}.${extensao}`;
+
       const { error: erroUpload } = await supabase.storage
         .from("logos")
         .upload(caminho, arquivo, { upsert: false });
+
       if (erroUpload) {
         setErro(erroUpload.message);
         setEnviandoFoto(false);
         return;
       }
+
       const { data: publica } = supabase.storage.from("logos").getPublicUrl(caminho);
       novas.push({ url: publica.publicUrl, descricao: "" });
     }
@@ -395,9 +529,65 @@ function NovaOsConteudo() {
     );
   }
 
+  async function sincronizarFotos(osId: string) {
+    if (!fotosCarregadas) return null;
+
+    const { data: existentes, error: erroExistentes } = await supabase
+      .from("ordem_servico_imagens")
+      .select("id, url")
+      .eq("ordem_servico_id", osId);
+
+    if (erroExistentes) return erroExistentes.message;
+
+    const listaAtual = existentes ?? [];
+    const urlsAtuais = fotos.map((f) => f.url);
+
+    const remover = listaAtual
+      .filter((f) => !urlsAtuais.includes(f.url as string))
+      .map((f) => f.id as string);
+
+    if (remover.length > 0) {
+      const { error } = await supabase
+        .from("ordem_servico_imagens")
+        .delete()
+        .in("id", remover);
+      if (error) return error.message;
+    }
+
+    for (let idx = 0; idx < fotos.length; idx++) {
+      const foto = fotos[idx];
+      const existente = listaAtual.find((f) => f.url === foto.url);
+
+      if (existente) {
+        const { error } = await supabase
+          .from("ordem_servico_imagens")
+          .update({ descricao: foto.descricao.trim() || null, ordem: idx })
+          .eq("id", existente.id);
+        if (error) return error.message;
+      } else {
+        const { error } = await supabase
+          .from("ordem_servico_imagens")
+          .insert({
+            ordem_servico_id: osId,
+            url: foto.url,
+            descricao: foto.descricao.trim() || null,
+            ordem: idx,
+          });
+        if (error) return error.message;
+      }
+    }
+
+    return null;
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     setErro("");
+
+    if (ehEdicao && bloqueado) {
+      setErro("A edição está bloqueada porque a OS não foi lida corretamente.");
+      return;
+    }
 
     if (!titulo.trim()) {
       setErro("Preencha o título da ordem de serviço.");
@@ -425,10 +615,56 @@ function NovaOsConteudo() {
     }
 
     setSalvando(true);
+
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
     if (!userId) {
       router.push("/login");
+      return;
+    }
+
+    const corpo = {
+      orcamento_id: vinculado ? orcamentoId : null,
+      titulo: titulo.trim(),
+      cliente_id: clienteFinal.id,
+      cliente_nome: clienteFinal.nome,
+      cliente_telefone: clienteFinal.telefone,
+      cliente_documento: clienteFinal.documento,
+      cliente_endereco: clienteFinal.endereco,
+      contratempo: contratempo.trim(),
+      servico_extra: servicoExtra.trim(),
+      valor_extra: Number(bruto.toFixed(2)),
+      desconto_tipo: descontoAplicado > 0 ? descontoTipo : null,
+      desconto_valor: descontoAplicado > 0 ? paraNumero(descontoValor) : 0,
+      valor_final: Number(valorFinal.toFixed(2)),
+      prazo_extra: prazoExtra.trim() || null,
+      forma_pagamento: formaPagamento.trim() || null,
+    };
+
+    if (ehEdicao) {
+      const { error: erroOs } = await supabase
+        .from("ordens_servico")
+        .update(corpo)
+        .eq("id", idEdicao);
+
+      if (erroOs) {
+        setSalvando(false);
+        setErro(erroOs.message);
+        return;
+      }
+
+      const erroFotos = await sincronizarFotos(idEdicao);
+
+      if (erroFotos) {
+        setSalvando(false);
+        setErro(
+          `A OS foi atualizada, mas as fotos falharam: ${erroFotos}`
+        );
+        return;
+      }
+
+      setSalvando(false);
+      router.push(`/ordens-servico/${idEdicao}`);
       return;
     }
 
@@ -447,23 +683,9 @@ function NovaOsConteudo() {
       .from("ordens_servico")
       .insert({
         user_id: userId,
-        orcamento_id: vinculado ? orcamentoId : null,
         numero: Number(numeroData) || 1,
         ano: new Date().getFullYear(),
-        titulo: titulo.trim(),
-        cliente_id: clienteFinal.id,
-        cliente_nome: clienteFinal.nome,
-        cliente_telefone: clienteFinal.telefone,
-        cliente_documento: clienteFinal.documento,
-        cliente_endereco: clienteFinal.endereco,
-        contratempo: contratempo.trim(),
-        servico_extra: servicoExtra.trim(),
-        valor_extra: Number(bruto.toFixed(2)),
-        desconto_tipo: descontoAplicado > 0 ? descontoTipo : null,
-        desconto_valor: descontoAplicado > 0 ? paraNumero(descontoValor) : 0,
-        valor_final: Number(valorFinal.toFixed(2)),
-        prazo_extra: prazoExtra.trim() || null,
-        forma_pagamento: formaPagamento.trim() || null,
+        ...corpo,
       })
       .select()
       .single();
@@ -485,6 +707,7 @@ function NovaOsConteudo() {
             ordem: idx,
           }))
         );
+
       if (erroFotos) {
         setSalvando(false);
         setErro(erroFotos.message);
@@ -495,14 +718,46 @@ function NovaOsConteudo() {
     localStorage.removeItem(CHAVE_RASCUNHO);
     setTemRascunho(false);
     setSalvoEm(null);
-
     router.push("/ordens-servico/lista");
   }
 
   const campo =
     "w-full border border-[#D9D2C8] rounded-lg px-3 py-2 text-base text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]";
+
   const moeda = (v: number) =>
     v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  const tituloTela = ehEdicao ? "Editar ordem de serviço" : "Nova ordem de serviço";
+  const subtituloTela = ehEdicao
+    ? "Os dados salvos estão carregados abaixo. Nada é apagado até você clicar em salvar."
+    : "Registre o contratempo que apareceu na obra e o serviço extra que ele gerou.";
+
+  if (carregandoEdicao) {
+    return (
+      <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
+        <p className="text-base text-[#5A5A5A]">Carregando ordem de serviço...</p>
+      </div>
+    );
+  }
+
+  if (ehEdicao && bloqueado) {
+    return (
+      <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center px-6">
+        <div className="max-w-md text-center">
+          <p className="text-lg font-semibold text-[#1A1A1A] mb-2">
+            Não foi possível abrir para edição
+          </p>
+          <p className="text-base text-[#5A5A5A] mb-5">{erro}</p>
+          <Link
+            href={`/ordens-servico/${idEdicao}`}
+            className="inline-block bg-[#C2410C] text-white text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#9A3412] transition"
+          >
+            Voltar para a OS
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FDFBF8]">
@@ -517,24 +772,25 @@ function NovaOsConteudo() {
             <span className="text-xl font-bold text-[#1A1A1A]">OrçaPro</span>
           </Link>
           <Link
-            href="/dashboard"
+            href={ehEdicao ? `/ordens-servico/${idEdicao}` : "/dashboard"}
             className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C]"
           >
-            Voltar ao painel
+            {ehEdicao ? "Voltar para a OS" : "Voltar ao painel"}
           </Link>
         </div>
       </header>
 
       <main className="max-w-4xl mx-auto px-6 py-8">
-        <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">
-          Nova ordem de serviço
-        </h1>
-        <p className="text-base text-[#5A5A5A] mb-3">
-          Registre o contratempo que apareceu na obra e o serviço extra que ele gerou.
-        </p>
+        <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">{tituloTela}</h1>
+        <p className="text-base text-[#5A5A5A] mb-3">{subtituloTela}</p>
 
         <div className="flex flex-wrap items-center gap-3 mb-6 min-h-[26px]">
-          {temRascunho && (
+          {ehEdicao && (
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8A5A32] bg-[#FDF8F2] border border-[#E7D7C6] px-2.5 py-1 rounded-full">
+              Modo edição · os dados salvos foram carregados
+            </span>
+          )}
+          {!ehEdicao && temRascunho && (
             <span className="inline-flex items-center gap-1.5 text-sm font-medium text-green-700 bg-green-50 border border-green-200 px-2.5 py-1 rounded-full">
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
@@ -542,7 +798,7 @@ function NovaOsConteudo() {
               Rascunho salvo{salvoEm ? ` às ${salvoEm}` : ""}
             </span>
           )}
-          {(temRascunho || salvoEm) && (
+          {!ehEdicao && (temRascunho || salvoEm) && (
             <button
               type="button"
               onClick={limparRascunho}
@@ -552,6 +808,12 @@ function NovaOsConteudo() {
             </button>
           )}
         </div>
+
+        {avisoLeitura && (
+          <p className="text-base text-[#8A5A32] bg-[#FDF8F2] border border-[#E7D7C6] rounded-lg px-4 py-2.5 mb-4">
+            {avisoLeitura}
+          </p>
+        )}
 
         <form onSubmit={salvar} className="space-y-5">
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
@@ -872,6 +1134,7 @@ function NovaOsConteudo() {
             <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               Quanto custa o serviço extra. O desconto é opcional.
             </p>
+
             <div className="space-y-4">
               <div>
                 <label className="block text-base font-medium text-[#1A1A1A] mb-1">
@@ -949,6 +1212,7 @@ function NovaOsConteudo() {
             <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               Prazo e pagamento do serviço extra.
             </p>
+
             <div className="space-y-4">
               <div>
                 <label className="block text-base font-medium text-[#1A1A1A] mb-1">
@@ -995,6 +1259,7 @@ function NovaOsConteudo() {
             <p className="text-sm text-[#5A5A5A] mb-4 ml-9">
               Até 4 fotos. A descrição de cada uma sai embaixo da imagem no PDF.
             </p>
+
             <div className="grid grid-cols-2 gap-3">
               {fotos.map((foto, idx) => (
                 <div
@@ -1030,6 +1295,7 @@ function NovaOsConteudo() {
                   </div>
                 </div>
               ))}
+
               {fotos.length < 4 && (
                 <button
                   type="button"
@@ -1044,6 +1310,7 @@ function NovaOsConteudo() {
                 </button>
               )}
             </div>
+
             <input
               ref={inputFoto}
               type="file"
@@ -1062,7 +1329,7 @@ function NovaOsConteudo() {
 
           <div className="flex gap-3">
             <Link
-              href="/dashboard"
+              href={ehEdicao ? `/ordens-servico/${idEdicao}` : "/dashboard"}
               className="flex-1 text-center border border-[#D9D2C8] text-[#5A5A5A] text-base font-medium py-3 rounded-lg hover:bg-white transition"
             >
               Cancelar
@@ -1072,7 +1339,11 @@ function NovaOsConteudo() {
               disabled={salvando}
               className="flex-1 bg-[#C2410C] text-white text-base font-medium py-3 rounded-lg hover:bg-[#9A3412] transition disabled:opacity-60"
             >
-              {salvando ? "Salvando..." : "Salvar ordem de serviço"}
+              {salvando
+                ? "Salvando..."
+                : ehEdicao
+                ? "Salvar alterações"
+                : "Salvar ordem de serviço"}
             </button>
           </div>
         </form>

@@ -412,6 +412,12 @@ function DetalheOsConteudo() {
               fotos: imagens.map((i) => ({ url: i.url, descricao: i.descricao })),
             }}
           />
+          <Link
+            href={`/ordens-servico/nova?id=${os.id}`}
+            className="border border-[#C2410C] text-[#C2410C] text-base font-medium px-4 py-2.5 rounded-lg hover:bg-white transition"
+          >
+            Editar
+          </Link>
           <select
             value={os.status || "pendente"}
             onChange={(e) => mudarStatus(e.target.value)}

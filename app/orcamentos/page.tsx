@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 type Cliente = { id: string; nome: string };
 
 type Item = {
+  id?: string;
   descricao: string;
   quantidade: string;
   unidade: string;
@@ -43,11 +44,25 @@ type Rascunho = {
   itens: Item[];
 };
 
+const CAMPOS_COMPLETO =
+  "id, titulo, escopo, descricao, cliente_id, tipo, validade_dias, prazo_execucao, forma_pagamento, garantia, custo_mao_obra, custo_deslocamento, custo_indireto, desconto_tipo, desconto_valor";
+
+const CAMPOS_SEM_PRE =
+  "id, titulo, escopo, descricao, cliente_id, validade_dias, prazo_execucao, forma_pagamento, garantia, custo_mao_obra, custo_deslocamento, custo_indireto, desconto_tipo, desconto_valor";
+
+const CAMPOS_MINIMO =
+  "id, titulo, escopo, descricao, cliente_id, validade_dias, prazo_execucao, forma_pagamento, garantia";
+
 function paraNumero(texto: string): number {
   if (!texto) return 0;
   const limpo = texto.replace(/\./g, "").replace(",", ".");
   const n = Number(limpo);
   return isNaN(n) ? 0 : n;
+}
+
+function texto(valor: unknown, padrao = ""): string {
+  if (valor === null || valor === undefined) return padrao;
+  return String(valor);
 }
 
 function leituraFotos(valor: unknown): Foto[] {
@@ -72,6 +87,7 @@ function normalizarItens(valor: unknown): Item[] {
   return valor.map((bruto) => {
     const i = (bruto ?? {}) as Partial<Item>;
     return {
+      id: typeof i.id === "string" && i.id ? i.id : undefined,
       descricao: typeof i.descricao === "string" ? i.descricao : "",
       quantidade:
         i.quantidade !== undefined && i.quantidade !== null
@@ -99,6 +115,10 @@ export default function NovoOrcamento() {
   const [ehPre, setEhPre] = useState(false);
   const [idEdicao, setIdEdicao] = useState("");
   const [carregandoEdicao, setCarregandoEdicao] = useState(false);
+  const [bloqueado, setBloqueado] = useState(false);
+  const [avisoLeitura, setAvisoLeitura] = useState("");
+  const [itensCarregados, setItensCarregados] = useState(true);
+  const [fotosCarregadas, setFotosCarregadas] = useState(true);
 
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [salvando, setSalvando] = useState(false);
@@ -140,6 +160,7 @@ export default function NovoOrcamento() {
     setIdEdicao(id);
 
     if (id) {
+      setCarregandoEdicao(true);
       carregarParaEdicao(id);
       setRascunhoPronto(true);
       return;
@@ -166,7 +187,7 @@ export default function NovoOrcamento() {
           setDescontoTipo(r.descontoTipo);
         if (typeof r.descontoValor === "string") setDescontoValor(r.descontoValor);
         setFotos(leituraFotos(r.fotos));
-        setItens(normalizarItens(r.itens));
+        setItens(normalizarItens(r.itens).map((i) => ({ ...i, id: undefined })));
         setTemRascunho(true);
       }
     } catch {
@@ -217,7 +238,7 @@ export default function NovoOrcamento() {
           descontoTipo,
           descontoValor,
           fotos,
-          itens,
+          itens: itens.map((i) => ({ ...i, id: undefined })),
         };
         localStorage.setItem(chaveRascunho, JSON.stringify(dados));
         setTemRascunho(true);
@@ -287,55 +308,53 @@ export default function NovoOrcamento() {
   }
 
   async function carregarParaEdicao(orcId: string) {
-    setCarregandoEdicao(true);
-
     const { data: sessao } = await supabase.auth.getSession();
     if (!sessao.session) {
       router.push("/login");
       return;
     }
 
-    const { data: orc, error } = await supabase
-      .from("orcamentos")
-      .select(
-        "id, titulo, escopo, descricao, cliente_id, tipo, validade_dias, prazo_execucao, forma_pagamento, garantia, custo_mao_obra, custo_deslocamento, custo_indireto, desconto_tipo, desconto_valor"
-      )
-      .eq("id", orcId)
-      .single();
+    let orc: Record<string, unknown> | null = null;
+    let parcial = false;
 
-    if (error || !orc) {
-      setErro("Não foi possível carregar este orçamento.");
+    for (const campos of [CAMPOS_COMPLETO, CAMPOS_SEM_PRE, CAMPOS_MINIMO]) {
+      const { data, error } = await supabase
+        .from("orcamentos")
+        .select(campos)
+        .eq("id", orcId)
+        .single();
+
+      if (!error && data) {
+        orc = data as unknown as Record<string, unknown>;
+        parcial = campos !== CAMPOS_COMPLETO;
+        break;
+      }
+    }
+
+    if (!orc) {
+      setBloqueado(true);
+      setErro("Não foi possível ler este orçamento. A edição foi bloqueada para não apagar nada.");
       setCarregandoEdicao(false);
       return;
     }
 
+    setAvisoLeitura(
+      parcial
+        ? "Alguns campos não puderam ser lidos do banco. Confira os custos internos antes de salvar."
+        : ""
+    );
+
     setEhPre(orc.tipo === "pre");
-    setClienteId(orc.cliente_id || "");
-    setTitulo(orc.titulo || "");
-    setEscopo(orc.escopo || orc.descricao || "");
-    setValidade(
-      orc.validade_dias !== null && orc.validade_dias !== undefined
-        ? String(orc.validade_dias)
-        : "15"
-    );
-    setPrazoExecucao(orc.prazo_execucao || "");
-    setFormaPagamento(orc.forma_pagamento || "");
-    setGarantia(orc.garantia || "");
-    setCustoMaoObra(
-      orc.custo_mao_obra !== null && orc.custo_mao_obra !== undefined
-        ? String(orc.custo_mao_obra)
-        : ""
-    );
-    setCustoDeslocamento(
-      orc.custo_deslocamento !== null && orc.custo_deslocamento !== undefined
-        ? String(orc.custo_deslocamento)
-        : ""
-    );
-    setCustoIndireto(
-      orc.custo_indireto !== null && orc.custo_indireto !== undefined
-        ? String(orc.custo_indireto)
-        : ""
-    );
+    setClienteId(texto(orc.cliente_id));
+    setTitulo(texto(orc.titulo));
+    setEscopo(texto(orc.escopo) || texto(orc.descricao));
+    setValidade(texto(orc.validade_dias, "15") || "15");
+    setPrazoExecucao(texto(orc.prazo_execucao));
+    setFormaPagamento(texto(orc.forma_pagamento));
+    setGarantia(texto(orc.garantia));
+    setCustoMaoObra(texto(orc.custo_mao_obra));
+    setCustoDeslocamento(texto(orc.custo_deslocamento));
+    setCustoIndireto(texto(orc.custo_indireto));
     setDescontoTipo(orc.desconto_tipo === "percentual" ? "percentual" : "valor");
     setDescontoValor(
       orc.desconto_valor !== null &&
@@ -345,28 +364,42 @@ export default function NovoOrcamento() {
         : ""
     );
 
-    const { data: itensData } = await supabase
+    const { data: itensData, error: erroItens } = await supabase
       .from("itens_orcamento")
       .select(
-        "descricao, quantidade, unidade, valor_unitario, material_incluso, custo_material"
+        "id, descricao, quantidade, unidade, valor_unitario, material_incluso, custo_material"
       )
       .eq("orcamento_id", orcId)
       .order("ordem");
 
+    if (erroItens) {
+      setBloqueado(true);
+      setErro("Não foi possível ler os itens deste orçamento. A edição foi bloqueada.");
+      setCarregandoEdicao(false);
+      return;
+    }
+
+    setItensCarregados(true);
     setItens(normalizarItens(itensData));
 
-    const { data: imgs } = await supabase
+    const { data: imgs, error: erroImgs } = await supabase
       .from("orcamento_imagens")
       .select("url, descricao")
       .eq("orcamento_id", orcId)
       .order("ordem");
 
-    setFotos(
-      (imgs || []).map((f) => ({
-        url: f.url as string,
-        descricao: (f.descricao as string) || "",
-      }))
-    );
+    if (erroImgs) {
+      setFotosCarregadas(false);
+      setFotos([]);
+    } else {
+      setFotosCarregadas(true);
+      setFotos(
+        (imgs || []).map((f) => ({
+          url: f.url as string,
+          descricao: (f.descricao as string) || "",
+        }))
+      );
+    }
 
     setCarregandoEdicao(false);
   }
@@ -485,9 +518,28 @@ export default function NovoOrcamento() {
     );
   }
 
+  function registroItem(item: Item, idx: number, orcamentoId: string) {
+    return {
+      orcamento_id: orcamentoId,
+      descricao: item.descricao.trim(),
+      quantidade: paraNumero(item.quantidade),
+      unidade: item.unidade.trim() || "un",
+      valor_unitario: paraNumero(item.valor_unitario),
+      valor_total: paraNumero(item.quantidade) * paraNumero(item.valor_unitario),
+      material_incluso: item.material_incluso,
+      custo_material: item.material_incluso ? paraNumero(item.custo_material) : 0,
+      ordem: idx,
+    };
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     setErro("");
+
+    if (ehEdicao && bloqueado) {
+      setErro("A edição está bloqueada porque o orçamento não foi lido corretamente.");
+      return;
+    }
 
     if (!clienteId) {
       setErro("Selecione o cliente do orçamento.");
@@ -520,6 +572,11 @@ export default function NovoOrcamento() {
     }
 
     setSalvando(true);
+
+    function falhar(mensagem: string) {
+      setSalvando(false);
+      setErro(mensagem);
+    }
 
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
@@ -571,73 +628,153 @@ export default function NovoOrcamento() {
       }
 
       if (resposta.error) {
-        setSalvando(false);
-        setErro(resposta.error.message);
+        falhar(resposta.error.message);
         return;
       }
 
-      const { error: erroLimpaItens } = await supabase
-        .from("itens_orcamento")
-        .delete()
-        .eq("orcamento_id", idEdicao);
+      if (itensCarregados) {
+        const { data: existentes, error: erroExistentes } = await supabase
+          .from("itens_orcamento")
+          .select("id")
+          .eq("orcamento_id", idEdicao);
 
-      if (erroLimpaItens) {
-        setSalvando(false);
-        setErro(erroLimpaItens.message);
-        return;
+        if (erroExistentes) {
+          falhar(erroExistentes.message);
+          return;
+        }
+
+        const idsExistentes = (existentes ?? []).map((r) => r.id as string);
+        const idsMantidos = itensValidos
+          .map((i) => i.id)
+          .filter((v): v is string => !!v);
+        const idsRemover = idsExistentes.filter((id) => !idsMantidos.includes(id));
+
+        if (idsRemover.length > 0) {
+          const { error: erroRemover } = await supabase
+            .from("itens_orcamento")
+            .delete()
+            .in("id", idsRemover);
+          if (erroRemover) {
+            falhar(erroRemover.message);
+            return;
+          }
+        }
+
+        for (let idx = 0; idx < itensValidos.length; idx++) {
+          const item = itensValidos[idx];
+          const registro = registroItem(item, idx, idEdicao);
+
+          if (item.id) {
+            const { error: erroAtualizar } = await supabase
+              .from("itens_orcamento")
+              .update(registro)
+              .eq("id", item.id);
+            if (erroAtualizar) {
+              falhar(erroAtualizar.message);
+              return;
+            }
+          } else {
+            const { error: erroInserir } = await supabase
+              .from("itens_orcamento")
+              .insert(registro);
+            if (erroInserir) {
+              falhar(erroInserir.message);
+              return;
+            }
+          }
+        }
       }
 
-      const { error: erroLimpaFotos } = await supabase
-        .from("orcamento_imagens")
-        .delete()
-        .eq("orcamento_id", idEdicao);
+      if (fotosCarregadas) {
+        const { data: existentesFotos, error: erroFotosAtuais } = await supabase
+          .from("orcamento_imagens")
+          .select("id, url")
+          .eq("orcamento_id", idEdicao);
 
-      if (erroLimpaFotos) {
-        setSalvando(false);
-        setErro(erroLimpaFotos.message);
-        return;
+        if (erroFotosAtuais) {
+          falhar(erroFotosAtuais.message);
+          return;
+        }
+
+        const listaAtual = existentesFotos ?? [];
+        const urlsAtuais = fotos.map((f) => f.url);
+        const removerFotos = listaAtual
+          .filter((f) => !urlsAtuais.includes(f.url as string))
+          .map((f) => f.id as string);
+
+        if (removerFotos.length > 0) {
+          const { error: erroRemoverFotos } = await supabase
+            .from("orcamento_imagens")
+            .delete()
+            .in("id", removerFotos);
+          if (erroRemoverFotos) {
+            falhar(erroRemoverFotos.message);
+            return;
+          }
+        }
+
+        for (let idx = 0; idx < fotos.length; idx++) {
+          const foto = fotos[idx];
+          const existente = listaAtual.find((f) => f.url === foto.url);
+
+          if (existente) {
+            const { error: erroAtualizarFoto } = await supabase
+              .from("orcamento_imagens")
+              .update({ descricao: foto.descricao.trim() || null, ordem: idx })
+              .eq("id", existente.id);
+            if (erroAtualizarFoto) {
+              falhar(erroAtualizarFoto.message);
+              return;
+            }
+          } else {
+            const { error: erroInserirFoto } = await supabase
+              .from("orcamento_imagens")
+              .insert({
+                orcamento_id: idEdicao,
+                url: foto.url,
+                descricao: foto.descricao.trim() || null,
+                ordem: idx,
+              });
+            if (erroInserirFoto) {
+              falhar(erroInserirFoto.message);
+              return;
+            }
+          }
+        }
       }
-    } else {
-      let resposta = await supabase
-        .from("orcamentos")
-        .insert(comTipo as never)
-        .select()
-        .single();
 
-      if (resposta.error) {
-        resposta = await supabase
-          .from("orcamentos")
-          .insert(dadosBase as never)
-          .select()
-          .single();
-      }
-
-      if (resposta.error || !resposta.data) {
-        setSalvando(false);
-        setErro(resposta.error?.message || "Erro ao salvar o orçamento.");
-        return;
-      }
-
-      orcamentoId = resposta.data.id;
+      setSalvando(false);
+      router.push(`/orcamentos/${idEdicao}`);
+      return;
     }
 
-    const { error: erroItens } = await supabase.from("itens_orcamento").insert(
-      itensValidos.map((i, idx) => ({
-        orcamento_id: orcamentoId,
-        descricao: i.descricao.trim(),
-        quantidade: paraNumero(i.quantidade),
-        unidade: i.unidade.trim() || "un",
-        valor_unitario: paraNumero(i.valor_unitario),
-        valor_total: paraNumero(i.quantidade) * paraNumero(i.valor_unitario),
-        material_incluso: i.material_incluso,
-        custo_material: i.material_incluso ? paraNumero(i.custo_material) : 0,
-        ordem: idx,
-      }))
-    );
+    let resposta = await supabase
+      .from("orcamentos")
+      .insert(comTipo as never)
+      .select()
+      .single();
+
+    if (resposta.error) {
+      resposta = await supabase
+        .from("orcamentos")
+        .insert(dadosBase as never)
+        .select()
+        .single();
+    }
+
+    if (resposta.error || !resposta.data) {
+      falhar(resposta.error?.message || "Erro ao salvar o orçamento.");
+      return;
+    }
+
+    orcamentoId = resposta.data.id;
+
+    const { error: erroItens } = await supabase
+      .from("itens_orcamento")
+      .insert(itensValidos.map((i, idx) => registroItem(i, idx, orcamentoId)));
 
     if (erroItens) {
-      setSalvando(false);
-      setErro(erroItens.message);
+      falhar(erroItens.message);
       return;
     }
 
@@ -654,19 +791,16 @@ export default function NovoOrcamento() {
         );
 
       if (erroFotos) {
-        setSalvando(false);
-        setErro(erroFotos.message);
+        falhar(erroFotos.message);
         return;
       }
     }
 
-    if (!ehEdicao) {
-      localStorage.removeItem(chaveRascunho);
-      setTemRascunho(false);
-      setSalvoEm(null);
-    }
-
-    router.push(ehEdicao ? `/orcamentos/${orcamentoId}` : "/orcamentos/lista");
+    localStorage.removeItem(chaveRascunho);
+    setTemRascunho(false);
+    setSalvoEm(null);
+    setSalvando(false);
+    router.push("/orcamentos/lista");
   }
 
   const campo =
@@ -684,7 +818,7 @@ export default function NovoOrcamento() {
     : "Novo orçamento";
 
   const subtituloTela = ehEdicao
-    ? "Altere o que precisar. Os itens e as fotos são regravados por completo."
+    ? "Os dados salvos estão carregados abaixo. Nada é apagado até você clicar em salvar."
     : ehPre
     ? "Estimativa rápida. Você pode detalhar e completar depois."
     : "Preencha de cima para baixo. O sistema calcula o lucro e a margem sozinho.";
@@ -693,6 +827,25 @@ export default function NovoOrcamento() {
     return (
       <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
         <p className="text-base text-[#5A5A5A]">Carregando orçamento...</p>
+      </div>
+    );
+  }
+
+  if (ehEdicao && bloqueado) {
+    return (
+      <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center px-6">
+        <div className="max-w-md text-center">
+          <p className="text-lg font-semibold text-[#1A1A1A] mb-2">
+            Não foi possível abrir para edição
+          </p>
+          <p className="text-base text-[#5A5A5A] mb-5">{erro}</p>
+          <Link
+            href={`/orcamentos/${idEdicao}`}
+            className="inline-block bg-[#C2410C] text-white text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#9A3412] transition"
+          >
+            Voltar para o orçamento
+          </Link>
+        </div>
       </div>
     );
   }
@@ -710,10 +863,10 @@ export default function NovoOrcamento() {
             <span className="text-xl font-bold text-[#1A1A1A]">OrçaPro</span>
           </Link>
           <Link
-            href="/dashboard"
+            href={ehEdicao ? `/orcamentos/${idEdicao}` : "/dashboard"}
             className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C] transition"
           >
-            Voltar ao painel
+            {ehEdicao ? "Voltar ao orçamento" : "Voltar ao painel"}
           </Link>
         </div>
       </header>
@@ -740,7 +893,18 @@ export default function NovoOrcamento() {
               Limpar rascunho
             </button>
           )}
+          {ehEdicao && (
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8A5A32] bg-[#FDF8F2] border border-[#E7D7C6] px-2.5 py-1 rounded-full">
+              Modo edição · os dados salvos foram carregados
+            </span>
+          )}
         </div>
+
+        {avisoLeitura && (
+          <p className="text-base text-[#8A5A32] bg-[#FDF8F2] border border-[#E7D7C6] rounded-lg px-4 py-2.5 mb-4">
+            {avisoLeitura}
+          </p>
+        )}
 
         <form onSubmit={salvar} className="space-y-5">
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5">
@@ -853,7 +1017,7 @@ export default function NovoOrcamento() {
                 const totalItem =
                   paraNumero(item.quantidade) * paraNumero(item.valor_unitario);
                 return (
-                  <div key={i} className="border border-[#F2EDE6] rounded-lg p-3 space-y-3">
+                  <div key={item.id ?? `novo-${i}`} className="border border-[#F2EDE6] rounded-lg p-3 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-base font-semibold text-[#1A1A1A]">
                         Item {i + 1}
