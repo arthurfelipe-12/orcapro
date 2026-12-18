@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+import { supabase } from "@/lib/supabase";
 
 type Item = {
   descricao: string;
@@ -31,6 +32,9 @@ type EmpresaInfo = {
 type Foto = { url: string; descricao?: string | null };
 
 type Dados = {
+  docId?: string | null;
+  numero?: number | null;
+  ano?: number | null;
   titulo: string;
   tipo?: string | null;
   cliente: string | ClientePdf;
@@ -90,7 +94,11 @@ function salvarBlob(blob: Blob, nome: string) {
 
 export default function BotaoPdf({ dados }: { dados: Dados }) {
   const [gerando, setGerando] = useState(false);
-  const [acao, setAcao] = useState<"baixar" | "whats" | null>(null);
+  const [acao, setAcao] = useState<"baixar" | "whats" | "share" | null>(null);
+  const [aviso, setAviso] = useState("");
+
+  const cache = useRef<{ chave: string; blob: Blob } | null>(null);
+  const chave = JSON.stringify(dados);
 
   const moeda = (v: number) =>
     Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -112,6 +120,29 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     : ehPre
     ? "pre-orcamento"
     : "orcamento";
+
+  function limparNome(texto: string): string {
+    return texto
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+  }
+
+  // Código do link: curto e legível.
+  // OS usa numero/ano. Orçamento e pré usam 6 caracteres do id do documento.
+  const codigoLink = (() => {
+    const prefixo = ehOs ? "os" : ehPre ? "pre" : "orc";
+    const anoAtual = String(dados.ano || new Date().getFullYear());
+
+    if (ehOs && dados.numero) {
+      return `os-${String(dados.numero).padStart(3, "0")}-${anoAtual}`;
+    }
+
+    const base = (dados.docId || "").replace(/-/g, "").slice(0, 6);
+    return `${prefixo}-${base || "temp"}`;
+  })();
 
   const info = dados.empresaInfo || {};
 
@@ -172,12 +203,9 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
   const totalFinal = subtotal - desconto;
 
   const nomeArquivo = () =>
-    `${prefixoArquivo}-${cli.nome
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")}.pdf`;
+    `${prefixoArquivo}-${limparNome(dados.titulo) || codigoLink}-${limparNome(
+      cli.nome
+    )}.pdf`;
 
   function numeroWhats(): string {
     const digitos = (cli.telefone || "").replace(/\D/g, "");
@@ -187,19 +215,27 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     return "";
   }
 
-  function textoWhats(): string {
-    return [
+  function textoWhats(link: string): string {
+    const linhas = [
       `Olá, ${cli.nome}!`,
       "",
-      `Segue o ${rotuloDocumento.toLowerCase()} referente a "${dados.titulo}".`,
+      `Segue ${ehOs ? "a" : "o"} ${rotuloDocumento.toLowerCase()} referente a "${dados.titulo}".`,
       `Valor total: ${moeda(totalFinal)}.`,
-      dados.validade_dias && !ehOs ? `Validade: ${dados.validade_dias} dias.` : "",
+    ];
+
+    if (dados.validade_dias && !ehOs) {
+      linhas.push(`Validade: ${dados.validade_dias} dias.`);
+    }
+
+    linhas.push(
+      "",
+      `Abrir: ${link}`,
       "",
       "Qualquer dúvida estou à disposição.",
-      dados.empresa,
-    ]
-      .filter((l) => l !== "")
-      .join("\n");
+      dados.empresa
+    );
+
+    return linhas.join("\n");
   }
 
   async function capturar(html: string) {
@@ -455,53 +491,142 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     return pdf.output("blob");
   }
 
+  async function obterBlob(): Promise<Blob> {
+    if (cache.current && cache.current.chave === chave) {
+      return cache.current.blob;
+    }
+    const blob = await construirBlob();
+    cache.current = { chave, blob };
+    return blob;
+  }
+
+  // Pré-gera o PDF quando a tela abre.
+  // É o que faz o compartilhamento nativo funcionar no iPhone:
+  // no clique, o arquivo já existe e o navegador não perde a autorização.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      obterBlob().catch(() => {});
+    }, 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave]);
+
+  async function publicar(): Promise<string> {
+    const blob = await obterBlob();
+
+    const { data: sessao } = await supabase.auth.getSession();
+    const userId = sessao.session?.user.id;
+    if (!userId) throw new Error("Sessão expirada. Entre novamente.");
+
+    const caminho = `${userId}/propostas/${codigoLink}.pdf`;
+
+    const { error: erroUpload } = await supabase.storage
+      .from("logos")
+      .upload(caminho, blob, { contentType: "application/pdf", upsert: true });
+
+    if (erroUpload) throw new Error(erroUpload.message);
+
+    const { data: publica } = supabase.storage.from("logos").getPublicUrl(caminho);
+
+    const { error: erroLink } = await supabase
+      .from("links_publicos")
+      .upsert(
+        { codigo: codigoLink, url: publica.publicUrl, user_id: userId },
+        { onConflict: "codigo" }
+      );
+
+    if (erroLink) throw new Error(erroLink.message);
+
+    return `${window.location.origin}/p/${codigoLink}`;
+  }
+
+  function abrirWhatsApp(texto: string) {
+    const numero = numeroWhats();
+    const url = numero
+      ? `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`
+      : `https://wa.me/?text=${encodeURIComponent(texto)}`;
+    window.open(url, "_blank");
+  }
+
   async function baixar() {
+    setAviso("");
     setGerando(true);
     setAcao("baixar");
     try {
-      const blob = await construirBlob();
+      const blob = await obterBlob();
       salvarBlob(blob, nomeArquivo());
+    } catch {
+      setAviso("Não foi possível gerar o PDF. Tente novamente.");
     } finally {
       setGerando(false);
       setAcao(null);
     }
   }
 
-  async function compartilhar() {
+  async function enviarWhatsApp() {
+    setAviso("");
     setGerando(true);
     setAcao("whats");
     try {
-      const blob = await construirBlob();
-      const nome = nomeArquivo();
-      const texto = textoWhats();
+      const link = await publicar();
+      abrirWhatsApp(textoWhats(link));
+    } catch (e) {
+      const mensagem = e instanceof Error ? e.message : "Erro ao publicar o PDF.";
+      setAviso(`Não foi possível publicar o link: ${mensagem}`);
+    } finally {
+      setGerando(false);
+      setAcao(null);
+    }
+  }
 
+  async function compartilharArquivo() {
+    setAviso("");
+
+    if (
+      typeof navigator === "undefined" ||
+      typeof navigator.share !== "function" ||
+      typeof navigator.canShare !== "function"
+    ) {
+      setAviso("Este aparelho não oferece compartilhamento de arquivo. Use o botão de enviar no WhatsApp.");
+      return;
+    }
+
+    // Se o PDF já está pronto, chama o compartilhamento na mesma batida do clique.
+    // É isso que o Safari do iPhone exige.
+    if (cache.current && cache.current.chave === chave) {
+      const nome = nomeArquivo();
+      const arquivo = new File([cache.current.blob], nome, {
+        type: "application/pdf",
+      });
+
+      if (navigator.canShare({ files: [arquivo] })) {
+        try {
+          await navigator.share({ files: [arquivo], title: nome });
+        } catch (e) {
+          if ((e as Error).name !== "AbortError") {
+            setAviso("Compartilhamento cancelado ou indisponível. Use o botão de enviar no WhatsApp.");
+          }
+        }
+        return;
+      }
+    }
+
+    setGerando(true);
+    setAcao("share");
+    try {
+      const blob = await obterBlob();
+      const nome = nomeArquivo();
       const arquivo = new File([blob], nome, { type: "application/pdf" });
 
-      const podeCompartilhar =
-        typeof navigator !== "undefined" &&
-        typeof navigator.canShare === "function" &&
-        typeof navigator.share === "function" &&
-        navigator.canShare({ files: [arquivo] });
-
-      if (podeCompartilhar) {
-        try {
-          await navigator.share({
-            files: [arquivo],
-            title: nome,
-            text: texto,
-          });
-          return;
-        } catch (e) {
-          if ((e as Error).name === "AbortError") return;
-        }
+      if (navigator.canShare({ files: [arquivo] })) {
+        await navigator.share({ files: [arquivo], title: nome });
+      } else {
+        setAviso("Este aparelho não anexa arquivo direto. Use o botão de enviar no WhatsApp.");
       }
-
-      salvarBlob(blob, nome);
-      const numero = numeroWhats();
-      const url = numero
-        ? `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`
-        : `https://wa.me/?text=${encodeURIComponent(texto)}`;
-      window.open(url, "_blank");
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") {
+        setAviso("Não foi possível compartilhar. Use o botão de enviar no WhatsApp.");
+      }
     } finally {
       setGerando(false);
       setAcao(null);
@@ -509,23 +634,41 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
-      <button
-        type="button"
-        onClick={baixar}
-        disabled={gerando}
-        className="bg-[#C2410C] text-white text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-[#9A3412] transition disabled:opacity-60"
-      >
-        {gerando && acao === "baixar" ? "Gerando PDF..." : "Baixar PDF"}
-      </button>
-      <button
-        type="button"
-        onClick={compartilhar}
-        disabled={gerando}
-        className="border border-[#128C7E] text-[#128C7E] text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-[#F2FBFA] transition disabled:opacity-60"
-      >
-        {gerando && acao === "whats" ? "Preparando..." : "Enviar no WhatsApp"}
-      </button>
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={enviarWhatsApp}
+          disabled={gerando}
+          className="bg-[#128C7E] text-white text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-[#0E6E63] transition disabled:opacity-60"
+        >
+          {gerando && acao === "whats" ? "Publicando..." : "Enviar no WhatsApp"}
+        </button>
+
+        <button
+          type="button"
+          onClick={baixar}
+          disabled={gerando}
+          className="bg-[#C2410C] text-white text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-[#9A3412] transition disabled:opacity-60"
+        >
+          {gerando && acao === "baixar" ? "Gerando PDF..." : "Baixar PDF"}
+        </button>
+
+        <button
+          type="button"
+          onClick={compartilharArquivo}
+          disabled={gerando}
+          className="border border-[#D9D2C8] text-[#5A5A5A] text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-white transition disabled:opacity-60"
+        >
+          {gerando && acao === "share" ? "Preparando..." : "Compartilhar PDF"}
+        </button>
+      </div>
+
+      {aviso && (
+        <p className="text-sm text-[#8A5A32] bg-[#FDF8F2] border border-[#E7D7C6] rounded-lg px-3 py-2">
+          {aviso}
+        </p>
+      )}
     </div>
   );
 }

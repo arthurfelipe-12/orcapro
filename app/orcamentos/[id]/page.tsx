@@ -15,6 +15,8 @@ type Cliente = {
 
 type Orcamento = {
   id: string;
+  numero: number | null;
+  ano: number | null;
   titulo: string;
   escopo: string | null;
   descricao: string | null;
@@ -62,6 +64,7 @@ function DetalheOrcamentoConteudo() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [excluindo, setExcluindo] = useState(false);
+
   const [empresa, setEmpresa] = useState({
     nome: "Minha empresa",
     logo: null as string | null,
@@ -90,7 +93,7 @@ function DetalheOrcamentoConteudo() {
     const { data: orc, error } = await supabase
       .from("orcamentos")
       .select(
-        "id, titulo, escopo, descricao, valor_total, custo_interno, margem_percentual, validade_dias, prazo_execucao, forma_pagamento, garantia, status, tipo, created_at, desconto_tipo, desconto_valor, clientes(nome, telefone, documento, email, endereco)"
+        "id, numero, ano, titulo, escopo, descricao, valor_total, custo_interno, margem_percentual, validade_dias, prazo_execucao, forma_pagamento, garantia, status, tipo, created_at, desconto_tipo, desconto_valor, clientes(nome, telefone, documento, email, endereco)"
       )
       .eq("id", id)
       .single();
@@ -265,6 +268,9 @@ function DetalheOrcamentoConteudo() {
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#C2410C] mb-1 uppercase tracking-wide">
               {rotuloDocumento}
+              {ehOs && orcamento.numero
+                ? ` ${String(orcamento.numero).padStart(3, "0")}/${orcamento.ano}`
+                : ""}
             </p>
             <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">{orcamento.titulo}</h1>
             <p className="text-base text-[#5A5A5A]">
@@ -349,6 +355,7 @@ function DetalheOrcamentoConteudo() {
               ))}
             </div>
           )}
+
           <div className="mt-4 pt-3 border-t border-[#F2EDE6] space-y-1">
             {Number(orcamento.desconto_valor || 0) > 0 && (
               <>
@@ -472,6 +479,9 @@ function DetalheOrcamentoConteudo() {
         <div className="flex flex-wrap gap-3">
           <BotaoPdf
             dados={{
+              docId: orcamento.id,
+              numero: orcamento.numero,
+              ano: orcamento.ano,
               titulo: orcamento.titulo,
               tipo: orcamento.tipo,
               cliente: orcamento.clientes || { nome: "Cliente" },
