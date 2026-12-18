@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { verificarTrial } from "@/lib/trial";
 
-type Orcamento = {
+type Documento = {
   id: string;
   titulo: string;
   valor_total: number;
@@ -13,8 +13,12 @@ type Orcamento = {
   status: string | null;
   created_at: string;
   tipo: string | null;
+  numero: number | null;
+  ano: number | null;
   clientes: { nome: string } | null;
 };
+
+type Aba = "orcamento" | "pre" | "os";
 
 const STATUS = [
   { valor: "pendente", rotulo: "Pendente", cor: "bg-amber-50 text-amber-700 border-amber-200" },
@@ -22,17 +26,24 @@ const STATUS = [
   { valor: "recusado", rotulo: "Recusado", cor: "bg-red-50 text-red-700 border-red-200" },
 ];
 
-type Aba = "orcamento" | "pre";
+const ABAS: { valor: Aba; rotulo: string }[] = [
+  { valor: "orcamento", rotulo: "Orçamentos" },
+  { valor: "pre", rotulo: "Pré-orçamentos" },
+  { valor: "os", rotulo: "Ordens de serviço" },
+];
 
-export default function ListaOrcamentos() {
+export default function ListaDocumentos() {
   const router = useRouter();
-  const [orcamentos, setOrcamentos] = useState<Orcamento[]>([]);
+  const [docs, setDocs] = useState<Documento[]>([]);
   const [aba, setAba] = useState<Aba>("orcamento");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [excluindo, setExcluindo] = useState<string | null>(null);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const a = params.get("aba");
+    if (a === "pre" || a === "os" || a === "orcamento") setAba(a as Aba);
     carregar();
   }, []);
 
@@ -53,17 +64,17 @@ export default function ListaOrcamentos() {
       const { data, error } = await supabase
         .from("orcamentos")
         .select(
-          "id, titulo, valor_total, margem_percentual, status, created_at, tipo, clientes(nome)"
+          "id, titulo, valor_total, margem_percentual, status, created_at, tipo, numero, ano, clientes(nome)"
         )
         .order("created_at", { ascending: false });
 
       if (error) {
         setErro(error.message);
       } else {
-        setOrcamentos((data as unknown as Orcamento[]) || []);
+        setDocs((data as unknown as Documento[]) || []);
       }
     } catch (e) {
-      console.error("Erro ao carregar orçamentos:", e);
+      console.error("Erro ao carregar documentos:", e);
       setErro("Não foi possível carregar os dados. Recarregue a página.");
     } finally {
       setCarregando(false);
@@ -80,27 +91,19 @@ export default function ListaOrcamentos() {
       setErro(error.message);
       return;
     }
-    setOrcamentos((lista) =>
+    setDocs((lista) =>
       lista.map((o) => (o.id === id ? { ...o, status: novo } : o))
     );
   }
 
   async function excluir(id: string) {
-    if (!confirm("Excluir este registro? Essa ação não pode ser desfeita.")) return;
+    if (!confirm("Excluir este documento? Essa ação não pode ser desfeita.")) return;
 
     setExcluindo(id);
     setErro("");
 
-    const { error: erroItens } = await supabase
-      .from("itens_orcamento")
-      .delete()
-      .eq("orcamento_id", id);
-
-    if (erroItens) {
-      setExcluindo(null);
-      setErro(erroItens.message);
-      return;
-    }
+    await supabase.from("itens_orcamento").delete().eq("orcamento_id", id);
+    await supabase.from("orcamento_imagens").delete().eq("orcamento_id", id);
 
     const { error } = await supabase.from("orcamentos").delete().eq("id", id);
     setExcluindo(null);
@@ -109,7 +112,7 @@ export default function ListaOrcamentos() {
       setErro(error.message);
       return;
     }
-    setOrcamentos((lista) => lista.filter((o) => o.id !== id));
+    setDocs((lista) => lista.filter((o) => o.id !== id));
   }
 
   const moeda = (v: number) =>
@@ -129,12 +132,15 @@ export default function ListaOrcamentos() {
   const rotuloStatus = (s: string | null) =>
     STATUS.find((x) => x.valor === (s || "pendente"))?.rotulo || "Pendente";
 
-  const ehPre = (o: Orcamento) => o.tipo === "pre";
+  const porTipo = (t: Aba) => docs.filter((d) => (d.tipo || "orcamento") === t);
 
-  const listaOrcamentos = orcamentos.filter((o) => !ehPre(o));
-  const listaPre = orcamentos.filter(ehPre);
+  const listas: Record<Aba, Documento[]> = {
+    orcamento: porTipo("orcamento"),
+    pre: porTipo("pre"),
+    os: porTipo("os"),
+  };
 
-  const visiveis = aba === "pre" ? listaPre : listaOrcamentos;
+  const visiveis = listas[aba];
 
   const totalGeral = visiveis.reduce((s, o) => s + Number(o.valor_total || 0), 0);
   const aprovados = visiveis.filter((o) => o.status === "aprovado");
@@ -143,10 +149,9 @@ export default function ListaOrcamentos() {
     0
   );
 
-  const novoHref = aba === "pre" ? "/orcamentos?tipo=pre" : "/orcamentos/escolher";
-  const vazioTitulo =
-    aba === "pre" ? "Nenhum pré-orçamento ainda" : "Nenhum orçamento ainda";
-  const vazioBotao = aba === "pre" ? "Criar pré-orçamento" : "Criar orçamento";
+  const rotuloAba = ABAS.find((a) => a.valor === aba)?.rotulo ?? "Documentos";
+  const novoHref =
+    aba === "os" ? "/novo?tipo=os" : aba === "pre" ? "/novo?tipo=pre" : "/novo";
 
   return (
     <div className="min-h-screen bg-[#FDFBF8]">
@@ -170,11 +175,9 @@ export default function ListaOrcamentos() {
       </header>
 
       <main className="max-w-5xl mx-auto px-6 py-8">
-        <div className="flex items-start justify-between mb-6">
+        <div className="flex items-start justify-between mb-6 gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">
-              {aba === "pre" ? "Meus pré-orçamentos" : "Meus orçamentos"}
-            </h1>
+            <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">{rotuloAba}</h1>
             <p className="text-base text-[#5A5A5A]">
               Acompanhe o que está pendente, aprovado e quanto você já fechou.
             </p>
@@ -183,41 +186,31 @@ export default function ListaOrcamentos() {
             href={novoHref}
             className="bg-[#C2410C] text-white text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#9A3412] transition shrink-0"
           >
-            {aba === "pre" ? "+ Novo pré-orçamento" : "+ Novo orçamento"}
+            + Novo documento
           </Link>
         </div>
 
-        <div className="flex gap-1 border-b border-[#EDE7DF] mb-6">
-          <button
-            type="button"
-            onClick={() => setAba("orcamento")}
-            className={`px-4 py-2.5 text-base font-medium border-b-2 -mb-px transition ${
-              aba === "orcamento"
-                ? "border-[#C2410C] text-[#C2410C]"
-                : "border-transparent text-[#5A5A5A] hover:text-[#1A1A1A]"
-            }`}
-          >
-            Orçamentos ({listaOrcamentos.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setAba("pre")}
-            className={`px-4 py-2.5 text-base font-medium border-b-2 -mb-px transition ${
-              aba === "pre"
-                ? "border-[#C2410C] text-[#C2410C]"
-                : "border-transparent text-[#5A5A5A] hover:text-[#1A1A1A]"
-            }`}
-          >
-            Pré-orçamentos ({listaPre.length})
-          </button>
+        <div className="flex gap-1 border-b border-[#EDE7DF] mb-6 overflow-x-auto">
+          {ABAS.map((a) => (
+            <button
+              key={a.valor}
+              type="button"
+              onClick={() => setAba(a.valor)}
+              className={`px-4 py-2.5 text-base font-medium border-b-2 -mb-px transition whitespace-nowrap ${
+                aba === a.valor
+                  ? "border-[#C2410C] text-[#C2410C]"
+                  : "border-transparent text-[#5A5A5A] hover:text-[#1A1A1A]"
+              }`}
+            >
+              {a.rotulo} ({listas[a.valor].length})
+            </button>
+          ))}
         </div>
 
         {visiveis.length > 0 && (
           <div className="grid grid-cols-3 gap-3 mb-6">
             <div className="bg-white border border-[#EDE7DF] rounded-xl p-4">
-              <p className="text-sm text-[#5A5A5A] mb-1">
-                {aba === "pre" ? "Total de pré-orçamentos" : "Total de orçamentos"}
-              </p>
+              <p className="text-sm text-[#5A5A5A] mb-1">Total</p>
               <p className="text-xl font-bold text-[#1A1A1A]">{visiveis.length}</p>
             </div>
             <div className="bg-white border border-[#EDE7DF] rounded-xl p-4">
@@ -241,7 +234,9 @@ export default function ListaOrcamentos() {
           <p className="text-base text-[#5A5A5A]">Carregando...</p>
         ) : visiveis.length === 0 ? (
           <div className="bg-white border border-[#EDE7DF] rounded-2xl p-10 text-center">
-            <p className="text-lg font-medium text-[#1A1A1A] mb-1">{vazioTitulo}</p>
+            <p className="text-lg font-medium text-[#1A1A1A] mb-1">
+              Nada em {rotuloAba.toLowerCase()} ainda
+            </p>
             <p className="text-base text-[#5A5A5A] mb-4">
               Crie o primeiro e ele aparece aqui.
             </p>
@@ -249,7 +244,7 @@ export default function ListaOrcamentos() {
               href={novoHref}
               className="inline-block bg-[#C2410C] text-white text-base font-medium px-4 py-2.5 rounded-lg hover:bg-[#9A3412] transition"
             >
-              {vazioBotao}
+              + Novo documento
             </Link>
           </div>
         ) : (
@@ -257,11 +252,12 @@ export default function ListaOrcamentos() {
             {visiveis.map((o) => {
               const margem = Number(o.margem_percentual || 0);
               const margemBaixa = margem < 20;
+              const ehOs = (o.tipo || "") === "os";
               return (
                 <div key={o.id} className="bg-white border border-[#EDE7DF] rounded-xl p-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
+                      <div className="flex items-center gap-2 mb-1 flex-wrap">
                         <h3 className="text-lg font-semibold text-[#1A1A1A] truncate">
                           {o.titulo}
                         </h3>
@@ -272,6 +268,9 @@ export default function ListaOrcamentos() {
                         </span>
                       </div>
                       <p className="text-base text-[#5A5A5A]">
+                        {ehOs && o.numero
+                          ? `OS ${String(o.numero).padStart(3, "0")}/${o.ano} · `
+                          : ""}
                         {o.clientes?.nome || "Sem cliente"} · {dataBR(o.created_at)}
                       </p>
                     </div>
@@ -279,16 +278,18 @@ export default function ListaOrcamentos() {
                       <p className="text-lg font-bold text-[#1A1A1A]">
                         {moeda(o.valor_total)}
                       </p>
-                      <p
-                        className={`text-sm font-medium ${
-                          margemBaixa ? "text-red-600" : "text-green-700"
-                        }`}
-                      >
-                        Margem {margem.toFixed(1)}%
-                      </p>
+                      {!ehOs && (
+                        <p
+                          className={`text-sm font-medium ${
+                            margemBaixa ? "text-red-600" : "text-green-700"
+                          }`}
+                        >
+                          Margem {margem.toFixed(1)}%
+                        </p>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 mt-3 pt-3 border-t border-[#F2EDE6]">
+                  <div className="flex items-center gap-3 mt-3 pt-3 border-t border-[#F2EDE6] flex-wrap">
                     <select
                       value={o.status || "pendente"}
                       onChange={(e) => mudarStatus(o.id, e.target.value)}
@@ -305,7 +306,7 @@ export default function ListaOrcamentos() {
                       Abrir
                     </Link>
                     <Link
-                      href={`/orcamentos?id=${o.id}`}
+                      href={`/novo?id=${o.id}`}
                       className="text-sm font-medium text-[#5A5A5A] hover:text-[#C2410C]"
                     >
                       Editar
