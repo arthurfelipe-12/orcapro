@@ -1,6 +1,7 @@
+import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 
-export async function sessaoValida() {
+export async function sessaoValida(): Promise<Session | null> {
   const { data } = await supabase.auth.getSession();
   if (data.session) return data.session;
 
@@ -8,13 +9,11 @@ export async function sessaoValida() {
   return renovada.session ?? null;
 }
 
-export async function exigirSessao() {
+export async function exigirSessao(): Promise<Session | null> {
   const sessao = await sessaoValida();
-
   if (sessao) return sessao;
 
-  // Segunda chance: o token pode estar sendo renovado neste instante.
-  return new Promise<null>((resolve) => {
+  return new Promise<Session | null>((resolve) => {
     const { data } = supabase.auth.onAuthStateChange((evento, s) => {
       if (s) {
         data.subscription.unsubscribe();
