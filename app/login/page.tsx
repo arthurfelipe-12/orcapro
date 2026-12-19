@@ -47,8 +47,7 @@ export default function Login() {
     }
   }
 
-  // Se já existe sessão salva no aparelho, entra direto.
-  // É isso que faz o usuário voltar logado ao reabrir o site.
+  // Se já existe sessão salva no aparelho, entra direto sem pedir login.
   useEffect(() => {
     let ativo = true;
 
@@ -162,6 +161,15 @@ export default function Login() {
                 className="w-full border border-[#D9D2C8] rounded-lg px-4 py-2.5 text-sm text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
                 placeholder="Sua senha"
               />
+            </div>
+
+            <div className="text-right">
+              <Link
+                href="/esqueci-senha"
+                className="text-sm text-[#C2410C] font-medium hover:underline"
+              >
+                Esqueci minha senha
+              </Link>
             </div>
 
             {erro && (
