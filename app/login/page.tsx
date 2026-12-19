@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -12,6 +12,7 @@ export default function Login() {
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
+  const [verificando, setVerificando] = useState(true);
 
   async function irParaPagamento() {
     const plano = localStorage.getItem("plano_escolhido") || "mensal";
@@ -19,7 +20,7 @@ export default function Login() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
-        router.push("/bloqueado");
+        router.replace("/bloqueado");
         return;
       }
 
@@ -35,16 +36,54 @@ export default function Login() {
       const dados = await resposta.json();
 
       if (!resposta.ok || !dados.init_point) {
-        router.push("/bloqueado");
+        router.replace("/bloqueado");
         return;
       }
 
       localStorage.removeItem("plano_escolhido");
       window.location.href = dados.init_point;
     } catch {
-      router.push("/bloqueado");
+      router.replace("/bloqueado");
     }
   }
+
+  // Se já existe sessão salva no aparelho, entra direto.
+  // É isso que faz o usuário voltar logado ao reabrir o site.
+  useEffect(() => {
+    let ativo = true;
+
+    async function conferirSessao() {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!ativo) return;
+
+        if (!data.session) {
+          setVerificando(false);
+          return;
+        }
+
+        const trial = await verificarTrial();
+        if (!ativo) return;
+
+        if (trial.expirado) {
+          setVerificando(false);
+          await irParaPagamento();
+          return;
+        }
+
+        router.replace("/dashboard");
+      } catch {
+        if (ativo) setVerificando(false);
+      }
+    }
+
+    conferirSessao();
+
+    return () => {
+      ativo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -71,7 +110,15 @@ export default function Login() {
     }
 
     setCarregando(false);
-    router.push("/dashboard");
+    router.replace("/dashboard");
+  }
+
+  if (verificando) {
+    return (
+      <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center px-6">
+        <p className="text-base text-[#5A5A5A]">Verificando sua sessão...</p>
+      </div>
+    );
   }
 
   return (
@@ -98,6 +145,7 @@ export default function Login() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                autoComplete="email"
                 className="w-full border border-[#D9D2C8] rounded-lg px-4 py-2.5 text-sm text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
                 placeholder="seu@email.com"
               />
@@ -110,6 +158,7 @@ export default function Login() {
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 required
+                autoComplete="current-password"
                 className="w-full border border-[#D9D2C8] rounded-lg px-4 py-2.5 text-sm text-[#1A1A1A] focus:outline-none focus:border-[#C2410C]"
                 placeholder="Sua senha"
               />
