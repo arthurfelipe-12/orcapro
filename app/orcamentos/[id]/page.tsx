@@ -1,9 +1,11 @@
 "use client";
+
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import BotaoPdf from "./pdf";
+import FinanceiroDocumento from "./financeiro";
 
 type Cliente = {
   nome: string;
@@ -81,10 +83,12 @@ function DetalheOrcamentoConteudo() {
       carregar();
       carregarEmpresa();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   async function carregar() {
     const { data: sessao } = await supabase.auth.getSession();
+
     if (!sessao.session) {
       router.push("/login");
       return;
@@ -123,6 +127,7 @@ function DetalheOrcamentoConteudo() {
       .order("ordem");
 
     setImagens((imagensData as Imagem[]) || []);
+
     setCarregando(false);
   }
 
@@ -150,6 +155,7 @@ function DetalheOrcamentoConteudo() {
 
   async function mudarStatus(novo: string) {
     if (!orcamento) return;
+
     const { error } = await supabase
       .from("orcamentos")
       .update({ status: novo })
@@ -159,6 +165,7 @@ function DetalheOrcamentoConteudo() {
       setErro(error.message);
       return;
     }
+
     setOrcamento({ ...orcamento, status: novo });
   }
 
@@ -167,8 +174,11 @@ function DetalheOrcamentoConteudo() {
     if (!confirm("Excluir este registro? Essa ação não pode ser desfeita.")) return;
 
     setExcluindo(true);
+
     await supabase.from("itens_orcamento").delete().eq("orcamento_id", orcamento.id);
     await supabase.from("orcamento_imagens").delete().eq("orcamento_id", orcamento.id);
+    await supabase.from("contas_receber").delete().eq("documento_id", orcamento.id);
+
     const { error } = await supabase.from("orcamentos").delete().eq("id", orcamento.id);
 
     if (error) {
@@ -176,6 +186,7 @@ function DetalheOrcamentoConteudo() {
       setErro(error.message);
       return;
     }
+
     router.push("/orcamentos/lista");
   }
 
@@ -474,6 +485,13 @@ function DetalheOrcamentoConteudo() {
               )}
             </div>
           </section>
+        )}
+
+        {!ehPre && (
+          <FinanceiroDocumento
+            documentoId={orcamento.id}
+            valorTotal={Number(orcamento.valor_total)}
+          />
         )}
 
         <div className="flex flex-wrap gap-3">

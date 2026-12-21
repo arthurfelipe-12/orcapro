@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { verificarTrial, type StatusTrial } from "@/lib/trial";
+import { listarLancamentos, situacaoDo } from "@/lib/financeiro";
 
 function textoDiasRestantes(dias: number): string {
   if (dias <= 0) return "Teste encerrado";
@@ -26,6 +27,8 @@ export default function Dashboard() {
   const [totalOs, setTotalOs] = useState(0);
   const [totalClientes, setTotalClientes] = useState(0);
   const [valorAprovado, setValorAprovado] = useState(0);
+  const [totalAReceber, setTotalAReceber] = useState(0);
+  const [totalAtrasado, setTotalAtrasado] = useState(0);
 
   useEffect(() => {
     carregar();
@@ -115,6 +118,20 @@ export default function Dashboard() {
       );
 
       setValorAprovado(soma);
+
+      const { lancamentos } = await listarLancamentos();
+
+      let aReceber = 0;
+      let atrasado = 0;
+
+      for (const l of lancamentos) {
+        const s = situacaoDo(l);
+        if (s === "aberto") aReceber += Number(l.valor || 0);
+        if (s === "atrasado") atrasado += Number(l.valor || 0);
+      }
+
+      setTotalAReceber(aReceber);
+      setTotalAtrasado(atrasado);
     } catch (e) {
       console.error("Erro ao carregar dashboard:", e);
       setErro("Não foi possível carregar os dados. Recarregue a página.");
@@ -149,12 +166,20 @@ export default function Dashboard() {
             </div>
             <span className="text-xl font-bold text-[#1A1A1A]">OrçaPro</span>
           </Link>
-          <Link
-            href="/minha-empresa"
-            className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C]"
-          >
-            Minha empresa
-          </Link>
+          <div className="flex items-center gap-5">
+            <Link
+              href="/financeiro"
+              className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C]"
+            >
+              Financeiro
+            </Link>
+            <Link
+              href="/minha-empresa"
+              className="text-base font-medium text-[#5A5A5A] hover:text-[#C2410C]"
+            >
+              Minha empresa
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -206,6 +231,20 @@ export default function Dashboard() {
             <p className="text-sm text-[#5A5A5A] mb-1">Aprovado</p>
             <p className="text-2xl font-bold text-green-700">{moeda(valorAprovado)}</p>
           </div>
+          <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
+            <p className="text-sm text-[#5A5A5A] mb-1">A receber</p>
+            <p className="text-2xl font-bold text-[#1A1A1A]">{moeda(totalAReceber)}</p>
+          </div>
+          <div className="bg-white border border-[#EDE7DF] rounded-xl p-5">
+            <p className="text-sm text-[#5A5A5A] mb-1">Atrasado</p>
+            <p
+              className={`text-2xl font-bold ${
+                totalAtrasado > 0 ? "text-red-600" : "text-[#1A1A1A]"
+              }`}
+            >
+              {moeda(totalAtrasado)}
+            </p>
+          </div>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3">
@@ -232,6 +271,12 @@ export default function Dashboard() {
             className="bg-white border border-[#EDE7DF] text-[#1A1A1A] text-base font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
           >
             Ver ordens de serviço
+          </Link>
+          <Link
+            href="/financeiro"
+            className="bg-white border border-[#EDE7DF] text-[#1A1A1A] text-base font-medium px-5 py-4 rounded-xl hover:border-[#C2410C] transition text-center"
+          >
+            Ver financeiro
           </Link>
           <Link
             href="/clientes"
