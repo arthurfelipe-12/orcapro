@@ -17,7 +17,9 @@ import {
 function daquiA(dias: number) {
   const d = new Date();
   d.setDate(d.getDate() + dias);
-  return d.toISOString().slice(0, 10);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
 }
 
 export default function FinanceiroDocumento({
@@ -30,7 +32,7 @@ export default function FinanceiroDocumento({
   const [lancamentos, setLancamentos] = useState<Lancamento[]>([]);
   const [sinal, setSinal] = useState("30");
   const [parcelas, setParcelas] = useState("2");
-  const [primeiro, setPrimeiro] = useState(daquiA(7));
+  const [primeiro, setPrimeiro] = useState("");
   const [intervalo, setIntervalo] = useState("30");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
@@ -38,19 +40,35 @@ export default function FinanceiroDocumento({
   const [ocupado, setOcupado] = useState<string | null>(null);
 
   useEffect(() => {
+    setPrimeiro((atual) => (atual ? atual : daquiA(7)));
+  }, []);
+
+  useEffect(() => {
     carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentoId]);
 
   async function carregar() {
-    const { lancamentos: lista, erro: falha } = await listarDoDocumento(documentoId);
-    setLancamentos(lista);
-    if (falha) setErro(falha);
-    setCarregando(false);
+    try {
+      const { lancamentos: lista, erro: falha } = await listarDoDocumento(documentoId);
+      setLancamentos(lista);
+      if (falha) setErro(falha);
+    } catch (e) {
+      console.error("Erro ao carregar recebimento:", e);
+      setErro("Não foi possível carregar o recebimento.");
+    } finally {
+      setCarregando(false);
+    }
   }
 
   async function criarPlano() {
     setErro("");
+
+    if (!primeiro) {
+      setErro("Escolha a data do primeiro vencimento.");
+      return;
+    }
+
     setSalvando(true);
 
     const falha = await gerarPlano(
@@ -73,13 +91,16 @@ export default function FinanceiroDocumento({
 
   async function limpar() {
     if (!confirm("Apagar as parcelas que ainda não foram recebidas?")) return;
+
     setSalvando(true);
     const falha = await apagarEmAberto(documentoId);
     setSalvando(false);
+
     if (falha) {
       setErro(falha);
       return;
     }
+
     await carregar();
   }
 
@@ -87,10 +108,12 @@ export default function FinanceiroDocumento({
     setOcupado(l.id);
     const falha = await marcarRecebido(l.id, hojeISO());
     setOcupado(null);
+
     if (falha) {
       setErro(falha);
       return;
     }
+
     await carregar();
   }
 
@@ -98,10 +121,12 @@ export default function FinanceiroDocumento({
     setOcupado(l.id);
     const falha = await estornar(l.id);
     setOcupado(null);
+
     if (falha) {
       setErro(falha);
       return;
     }
+
     await carregar();
   }
 
@@ -110,9 +135,9 @@ export default function FinanceiroDocumento({
 
   const totalRecebido = lancamentos
     .filter((l) => l.recebido_em)
-    .reduce((s, l) => s + Number(l.valor), 0);
+    .reduce((s, l) => s + Number(l.valor || 0), 0);
 
-  const totalPlanejado = lancamentos.reduce((s, l) => s + Number(l.valor), 0);
+  const totalPlanejado = lancamentos.reduce((s, l) => s + Number(l.valor || 0), 0);
   const falta = Number(valorTotal) - totalPlanejado;
 
   if (carregando) {
@@ -160,7 +185,7 @@ export default function FinanceiroDocumento({
                     </p>
                     <p className={`text-sm ${cor}`}>
                       {s === "pago"
-                        ? `Recebido em ${dataBR(l.recebido_em as string)}`
+                        ? `Recebido em ${dataBR(l.recebido_em)}`
                         : `Vence em ${dataBR(l.vencimento)}`}
                     </p>
                   </div>
@@ -195,10 +220,12 @@ export default function FinanceiroDocumento({
 
           <div className="mt-3 pt-3 border-t border-[#F2EDE6] flex flex-wrap gap-x-6 gap-y-1 text-base">
             <span className="text-[#5A5A5A]">
-              Planejado: <strong className="text-[#1A1A1A]">{moeda(totalPlanejado)}</strong>
+              Planejado:{" "}
+              <strong className="text-[#1A1A1A]">{moeda(totalPlanejado)}</strong>
             </span>
             <span className="text-[#5A5A5A]">
-              Recebido: <strong className="text-green-700">{moeda(totalRecebido)}</strong>
+              Recebido:{" "}
+              <strong className="text-green-700">{moeda(totalRecebido)}</strong>
             </span>
             {Math.abs(falta) > 0.01 && (
               <span className="text-[#C2410C]">

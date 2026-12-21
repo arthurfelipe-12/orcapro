@@ -27,9 +27,14 @@ const CAMPOS_COM_DOCUMENTO = `${CAMPOS}, orcamentos(titulo, tipo, numero, ano)`;
 
 export function situacaoDo(l: Lancamento): Situacao {
   if (l.recebido_em) return "pago";
+  if (!l.vencimento) return "aberto";
+
   const hoje = new Date();
   hoje.setHours(0, 0, 0, 0);
-  const venc = new Date(`${l.vencimento}T00:00:00`);
+
+  const venc = new Date(`${String(l.vencimento).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(venc.getTime())) return "aberto";
+
   return venc < hoje ? "atrasado" : "aberto";
 }
 
@@ -40,13 +45,19 @@ export function moeda(v: number) {
   });
 }
 
-export function dataBR(iso: string) {
-  const [a, m, d] = iso.split("-");
+export function dataBR(iso: string | null | undefined) {
+  if (!iso) return "sem data";
+  const apenasData = String(iso).slice(0, 10);
+  const [a, m, d] = apenasData.split("-");
+  if (!a || !m || !d) return "sem data";
   return `${d}/${m}/${a}`;
 }
 
 export function hojeISO() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
 }
 
 export async function listarLancamentos() {

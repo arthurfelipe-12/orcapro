@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -39,6 +39,7 @@ const ROTULOS: Record<Situacao, string> = {
 
 export default function Financeiro() {
   const router = useRouter();
+  const [montado, setMontado] = useState(false);
   const [lancamentos, setLancamentos] = useState<Lancamento[]>([]);
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [carregando, setCarregando] = useState(true);
@@ -46,21 +47,32 @@ export default function Financeiro() {
   const [ocupado, setOcupado] = useState<string | null>(null);
 
   useEffect(() => {
-    carregar();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setMontado(true);
   }, []);
 
-  async function carregar() {
-    const { data: sessao } = await supabase.auth.getSession();
-    if (!sessao.session) {
-      router.replace("/login");
-      return;
-    }
+  useEffect(() => {
+    if (!montado) return;
+    carregar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [montado]);
 
-    const { lancamentos: lista, erro: falha } = await listarLancamentos();
-    setLancamentos(lista);
-    if (falha) setErro(falha);
-    setCarregando(false);
+  async function carregar() {
+    try {
+      const { data: sessao } = await supabase.auth.getSession();
+      if (!sessao.session) {
+        router.replace("/login");
+        return;
+      }
+
+      const { lancamentos: lista, erro: falha } = await listarLancamentos();
+      setLancamentos(lista);
+      if (falha) setErro(falha);
+    } catch (e) {
+      console.error("Erro ao carregar financeiro:", e);
+      setErro("Não foi possível carregar os lançamentos.");
+    } finally {
+      setCarregando(false);
+    }
   }
 
   async function receber(l: Lancamento) {
@@ -95,49 +107,45 @@ export default function Financeiro() {
     );
   }
 
-  const totais = useMemo(() => {
-    const agora = new Date();
-    const mesAtual = agora.getMonth();
-    const anoAtual = agora.getFullYear();
-
-    let aReceber = 0;
-    let atrasado = 0;
-    let recebidoMes = 0;
-    let recebidoTotal = 0;
-
-    for (const l of lancamentos) {
-      const s = situacaoDo(l);
-
-      if (s === "pago") {
-        recebidoTotal += Number(l.valor);
-        if (l.recebido_em) {
-          const d = new Date(`${l.recebido_em}T00:00:00`);
-          if (d.getMonth() === mesAtual && d.getFullYear() === anoAtual) {
-            recebidoMes += Number(l.valor);
-          }
-        }
-      } else if (s === "atrasado") {
-        atrasado += Number(l.valor);
-      } else {
-        aReceber += Number(l.valor);
-      }
-    }
-
-    return { aReceber, atrasado, recebidoMes, recebidoTotal };
-  }, [lancamentos]);
-
-  const visiveis = useMemo(() => {
-    if (filtro === "todos") return lancamentos;
-    return lancamentos.filter((l) => situacaoDo(l) === filtro);
-  }, [lancamentos, filtro]);
-
-  if (carregando) {
+  if (!montado || carregando) {
     return (
       <div className="min-h-screen bg-[#FDFBF8] flex items-center justify-center">
         <p className="text-base text-[#5A5A5A]">Carregando...</p>
       </div>
     );
   }
+
+  const agora = new Date();
+  const mesAtual = agora.getMonth();
+  const anoAtual = agora.getFullYear();
+
+  let aReceber = 0;
+  let atrasado = 0;
+  let recebidoMes = 0;
+  let recebidoTotal = 0;
+
+  for (const l of lancamentos) {
+    const s = situacaoDo(l);
+
+    if (s === "pago") {
+      recebidoTotal += Number(l.valor || 0);
+      if (l.recebido_em) {
+        const d = new Date(`${l.recebido_em}T00:00:00`);
+        if (d.getMonth() === mesAtual && d.getFullYear() === anoAtual) {
+          recebidoMes += Number(l.valor || 0);
+        }
+      }
+    } else if (s === "atrasado") {
+      atrasado += Number(l.valor || 0);
+    } else {
+      aReceber += Number(l.valor || 0);
+    }
+  }
+
+  const visiveis =
+    filtro === "todos"
+      ? lancamentos
+      : lancamentos.filter((l) => situacaoDo(l) === filtro);
 
   return (
     <div className="min-h-screen bg-[#FDFBF8]">
@@ -169,21 +177,21 @@ export default function Financeiro() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-4">
             <p className="text-sm text-[#5A5A5A] mb-1">A receber</p>
-            <p className="text-xl font-bold text-[#1A1A1A]">{moeda(totais.aReceber)}</p>
+            <p className="text-xl font-bold text-[#1A1A1A]">{moeda(aReceber)}</p>
           </div>
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-4">
             <p className="text-sm text-[#5A5A5A] mb-1">Atrasado</p>
-            <p className={`text-xl font-bold ${totais.atrasado > 0 ? "text-red-600" : "text-[#1A1A1A]"}`}>
-              {moeda(totais.atrasado)}
+            <p className={`text-xl font-bold ${atrasado > 0 ? "text-red-600" : "text-[#1A1A1A]"}`}>
+              {moeda(atrasado)}
             </p>
           </div>
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-4">
             <p className="text-sm text-[#5A5A5A] mb-1">Recebido no mês</p>
-            <p className="text-xl font-bold text-green-700">{moeda(totais.recebidoMes)}</p>
+            <p className="text-xl font-bold text-green-700">{moeda(recebidoMes)}</p>
           </div>
           <div className="bg-white border border-[#EDE7DF] rounded-xl p-4">
             <p className="text-sm text-[#5A5A5A] mb-1">Recebido total</p>
-            <p className="text-xl font-bold text-green-700">{moeda(totais.recebidoTotal)}</p>
+            <p className="text-xl font-bold text-green-700">{moeda(recebidoTotal)}</p>
           </div>
         </div>
 
