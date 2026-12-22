@@ -1,4 +1,5 @@
 "use client";
+
 import { useEffect, useRef, useState } from "react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
@@ -60,18 +61,22 @@ const ALTURA_MM = 297;
 
 function desenharPaginas(pdf: jsPDF, img: string, alturaOriginalMm: number) {
   let alturaMm = alturaOriginalMm;
+
   const paginas = Math.ceil(alturaMm / ALTURA_MM);
   if (paginas > 1) {
     const alvo = (paginas - 1) * ALTURA_MM;
     if (alturaMm <= alvo * 1.08) alturaMm = alvo;
   }
+
   if (alturaMm <= ALTURA_MM) {
     pdf.addImage(img, "JPEG", 0, 0, LARGURA_MM, alturaMm);
     return;
   }
+
   let deslocamento = 0;
   let restante = alturaMm;
   let primeira = true;
+
   while (restante > 0) {
     if (!primeira) pdf.addPage();
     pdf.addImage(img, "JPEG", 0, -deslocamento, LARGURA_MM, alturaMm);
@@ -96,8 +101,8 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
   const [gerando, setGerando] = useState(false);
   const [acao, setAcao] = useState<"baixar" | "whats" | "share" | null>(null);
   const [aviso, setAviso] = useState("");
-
   const cache = useRef<{ chave: string; blob: Blob } | null>(null);
+
   const chave = JSON.stringify(dados);
 
   const moeda = (v: number) =>
@@ -174,6 +179,11 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
         <p style="margin:0;font-size:18px;font-weight:bold;">${dados.empresa}</p>
         <p style="margin:3px 0 0;font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:0.08em;color:#C2410C;">${rotuloDocumento}</p>
         ${
+          dados.titulo
+            ? `<p style="margin:4px 0 0;font-size:12.5px;font-weight:bold;color:#1A1A1A;line-height:1.35;">${dados.titulo}</p>`
+            : ""
+        }
+        ${
           info.endereco
             ? `<p style="margin:4px 0 0;font-size:10.5px;color:#777;line-height:1.5;">${info.endereco}</p>`
             : ""
@@ -185,6 +195,21 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
         }
       </div>
     </div>`;
+
+  const divisorDocumento = `
+    <table style="width:100%;border-collapse:collapse;margin-bottom:28px;">
+      <tr>
+        <td style="width:50%;padding:0;vertical-align:middle;">
+          <div style="border-top:2px solid #C2410C;height:0;line-height:0;font-size:0;">&nbsp;</div>
+        </td>
+        <td style="width:1%;padding:0 14px;white-space:nowrap;text-align:center;vertical-align:middle;">
+          <span style="font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:0.14em;color:#C2410C;">${rotuloDocumento}</span>
+        </td>
+        <td style="width:50%;padding:0;vertical-align:middle;">
+          <div style="border-top:2px solid #C2410C;height:0;line-height:0;font-size:0;">&nbsp;</div>
+        </td>
+      </tr>
+    </table>`;
 
   const subtotal = dados.itens.reduce(
     (soma, i) => soma + Number(i.valor_total || 0),
@@ -250,6 +275,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     container.style.color = "#1A1A1A";
     container.innerHTML = html;
     document.body.appendChild(container);
+
     try {
       await Promise.all(
         Array.from(container.querySelectorAll("img")).map(
@@ -261,11 +287,13 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
             })
         )
       );
+
       const canvas = await html2canvas(container, {
         scale: 2,
         backgroundColor: "#FFFFFF",
         useCORS: true,
       });
+
       return canvas.toDataURL("image/jpeg", 0.95);
     } finally {
       document.body.removeChild(container);
@@ -292,6 +320,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
             : i.material_incluso === false
             ? `<span style="display:inline-block;padding:2px 7px;border-radius:4px;background:#F5F5F5;color:#666;font-size:10px;font-weight:bold;">Só mão de obra</span>`
             : "";
+
         return `
         <tr>
           <td style="padding:10px 8px;border-bottom:1px solid #E5E5E5;font-size:12px;">
@@ -370,13 +399,14 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
       <div style="position:relative;">
         ${selo}
         <div style="position:relative;">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #C2410C;padding-bottom:20px;margin-bottom:28px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:20px;">
             ${blocoEmpresa}
             <div style="text-align:right;flex-shrink:0;">
               <p style="margin:0;font-size:11px;color:#777;">Data</p>
               <p style="margin:2px 0 0;font-size:13px;font-weight:bold;">${dados.data}</p>
             </div>
           </div>
+          ${divisorDocumento}
           <h1 style="margin:0 0 16px;font-size:20px;font-weight:bold;">${dados.titulo}</h1>
           ${blocoCliente}
           ${
@@ -412,15 +442,6 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
               : ""
           }
           <div style="border-top:1px solid #E5E5E5;padding-top:16px;margin-top:32px;">
-            <p style="margin:0 0 28px;font-size:11px;color:#777;line-height:1.5;">
-              ${
-                ehOs
-                  ? "Esta ordem de serviço registra um serviço adicional não previsto no orçamento original."
-                  : ehPre
-                  ? "Este pré-orçamento é uma estimativa inicial e pode sofrer ajuste após visita técnica e detalhamento dos itens."
-                  : "Este orçamento é válido conforme o prazo indicado acima."
-              } A aprovação pode ser feita por WhatsApp ou e-mail.
-            </p>
             <div style="display:flex;gap:40px;">
               <div style="flex:1;text-align:center;">
                 ${
@@ -446,6 +467,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
 
     const imgDocumento = await capturar(htmlDocumento);
     const pdf = new jsPDF("p", "mm", "a4");
+
     desenharPaginas(pdf, imgDocumento, await alturaDaImagem(imgDocumento));
 
     if (dados.fotos && dados.fotos.length > 0) {
@@ -471,6 +493,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
                     foto.descricao && foto.descricao.trim()
                       ? foto.descricao.trim()
                       : `Foto ${idx + 1}`;
+
                   return `<div style="width:calc(50% - 8px);">
                       <div style="width:100%;height:300px;overflow:hidden;border:1px solid #E5E5E5;border-radius:6px;">
                         <img src="${foto.url}" style="width:100%;height:100%;object-fit:cover;display:block;" />
@@ -483,6 +506,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
           </div>
         </div>
       `;
+
       const imgFotos = await capturar(htmlFotos);
       pdf.addPage();
       desenharPaginas(pdf, imgFotos, await alturaDaImagem(imgFotos));
@@ -552,6 +576,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     setAviso("");
     setGerando(true);
     setAcao("baixar");
+
     try {
       const blob = await obterBlob();
       salvarBlob(blob, nomeArquivo());
@@ -567,6 +592,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     setAviso("");
     setGerando(true);
     setAcao("whats");
+
     try {
       const link = await publicar();
       abrirWhatsApp(textoWhats(link));
@@ -587,7 +613,9 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
       typeof navigator.share !== "function" ||
       typeof navigator.canShare !== "function"
     ) {
-      setAviso("Este aparelho não oferece compartilhamento de arquivo. Use o botão de enviar no WhatsApp.");
+      setAviso(
+        "Este aparelho não oferece compartilhamento de arquivo. Use o botão de enviar no WhatsApp."
+      );
       return;
     }
 
@@ -604,7 +632,9 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
           await navigator.share({ files: [arquivo], title: nome });
         } catch (e) {
           if ((e as Error).name !== "AbortError") {
-            setAviso("Compartilhamento cancelado ou indisponível. Use o botão de enviar no WhatsApp.");
+            setAviso(
+              "Compartilhamento cancelado ou indisponível. Use o botão de enviar no WhatsApp."
+            );
           }
         }
         return;
@@ -613,6 +643,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
 
     setGerando(true);
     setAcao("share");
+
     try {
       const blob = await obterBlob();
       const nome = nomeArquivo();
@@ -621,11 +652,15 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
       if (navigator.canShare({ files: [arquivo] })) {
         await navigator.share({ files: [arquivo], title: nome });
       } else {
-        setAviso("Este aparelho não anexa arquivo direto. Use o botão de enviar no WhatsApp.");
+        setAviso(
+          "Este aparelho não anexa arquivo direto. Use o botão de enviar no WhatsApp."
+        );
       }
     } catch (e) {
       if ((e as Error).name !== "AbortError") {
-        setAviso("Não foi possível compartilhar. Use o botão de enviar no WhatsApp.");
+        setAviso(
+          "Não foi possível compartilhar. Use o botão de enviar no WhatsApp."
+        );
       }
     } finally {
       setGerando(false);
