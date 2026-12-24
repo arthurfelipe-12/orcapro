@@ -69,6 +69,7 @@ function DetalheOrcamentoConteudo() {
 
   const [empresa, setEmpresa] = useState({
     nome: "Minha empresa",
+    subtitulo: null as string | null,
     logo: null as string | null,
     assinatura: null as string | null,
     telefone: null as string | null,
@@ -127,21 +128,26 @@ function DetalheOrcamentoConteudo() {
       .order("ordem");
 
     setImagens((imagensData as Imagem[]) || []);
-
     setCarregando(false);
   }
 
   async function carregarEmpresa() {
-    const { data } = await supabase
+    const campos =
+      "nome_empresa, logo_url, assinatura_url, telefone, documento, email_empresa, endereco, site";
+
+    const tentativa = await supabase
       .from("configuracoes")
-      .select(
-        "nome_empresa, logo_url, assinatura_url, telefone, documento, email_empresa, endereco, site"
-      )
+      .select(`${campos}, subtitulo`)
       .maybeSingle();
+
+    const data = tentativa.error
+      ? (await supabase.from("configuracoes").select(campos).maybeSingle()).data
+      : tentativa.data;
 
     if (data) {
       setEmpresa({
         nome: data.nome_empresa || "Minha empresa",
+        subtitulo: (data as { subtitulo?: string | null }).subtitulo || null,
         logo: data.logo_url || null,
         assinatura: data.assinatura_url || null,
         telefone: data.telefone || null,
@@ -215,7 +221,10 @@ function DetalheOrcamentoConteudo() {
           <p className="text-base text-[#1A1A1A] font-medium mb-3">
             {erro || "Documento não encontrado."}
           </p>
-          <Link href="/orcamentos/lista" className="text-base text-[#C2410C] hover:underline">
+          <Link
+            href="/orcamentos/lista"
+            className="text-base text-[#C2410C] hover:underline"
+          >
             Voltar para a lista
           </Link>
         </div>
@@ -283,7 +292,9 @@ function DetalheOrcamentoConteudo() {
                 ? ` ${String(orcamento.numero).padStart(3, "0")}/${orcamento.ano}`
                 : ""}
             </p>
-            <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">{orcamento.titulo}</h1>
+            <h1 className="text-2xl font-bold text-[#1A1A1A] mb-1">
+              {orcamento.titulo}
+            </h1>
             <p className="text-base text-[#5A5A5A]">
               {orcamento.clientes?.nome || "Sem cliente"} · {dataBR(orcamento.created_at)}
             </p>
@@ -334,7 +345,9 @@ function DetalheOrcamentoConteudo() {
 
         {(orcamento.escopo || orcamento.descricao) && (
           <section className="bg-white border border-[#EDE7DF] rounded-2xl p-5 mb-4">
-            <h2 className="text-lg font-semibold text-[#1A1A1A] mb-2">Escopo do serviço</h2>
+            <h2 className="text-lg font-semibold text-[#1A1A1A] mb-2">
+              Escopo do serviço
+            </h2>
             <p className="text-base text-[#5A5A5A] whitespace-pre-wrap">
               {orcamento.escopo || orcamento.descricao}
             </p>
@@ -353,7 +366,9 @@ function DetalheOrcamentoConteudo() {
                   className="flex items-start justify-between gap-3 py-2 border-b border-[#F2EDE6] last:border-0"
                 >
                   <div className="min-w-0">
-                    <p className="text-base font-medium text-[#1A1A1A]">{item.descricao}</p>
+                    <p className="text-base font-medium text-[#1A1A1A]">
+                      {item.descricao}
+                    </p>
                     <p className="text-sm text-[#5A5A5A]">
                       {Number(item.quantidade)} {item.unidade} × {moeda(item.valor_unitario)}
                       {item.material_incluso === false && " · só mão de obra"}
@@ -511,6 +526,7 @@ function DetalheOrcamentoConteudo() {
               forma_pagamento: orcamento.forma_pagamento,
               garantia: orcamento.garantia,
               empresa: empresa.nome,
+              empresaSubtitulo: empresa.subtitulo,
               empresaInfo: {
                 telefone: empresa.telefone,
                 documento: empresa.documento,

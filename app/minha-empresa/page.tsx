@@ -1,4 +1,5 @@
 "use client";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,7 @@ export default function MinhaEmpresa() {
   const [sucesso, setSucesso] = useState("");
 
   const [nomeEmpresa, setNomeEmpresa] = useState("");
+  const [subtitulo, setSubtitulo] = useState("");
   const [telefone, setTelefone] = useState("");
   const [documento, setDocumento] = useState("");
   const [emailEmpresa, setEmailEmpresa] = useState("");
@@ -31,6 +33,7 @@ export default function MinhaEmpresa() {
 
   async function carregar() {
     const { data: sessao } = await supabase.auth.getSession();
+
     if (!sessao.session) {
       router.push("/login");
       return;
@@ -46,6 +49,7 @@ export default function MinhaEmpresa() {
       setErro(error.message);
     } else if (data) {
       setNomeEmpresa(data.nome_empresa || "");
+      setSubtitulo(data.subtitulo || "");
       setTelefone(data.telefone || "");
       setDocumento(data.documento || "");
       setEmailEmpresa(data.email_empresa || "");
@@ -61,6 +65,7 @@ export default function MinhaEmpresa() {
   async function gravar(campos: Record<string, unknown>) {
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
+
     if (!userId) {
       router.push("/login");
       return false;
@@ -70,6 +75,7 @@ export default function MinhaEmpresa() {
       {
         user_id: userId,
         nome_empresa: nomeEmpresa.trim() || null,
+        subtitulo: subtitulo.trim() || null,
         telefone: telefone.trim() || null,
         documento: documento.trim() || null,
         email_empresa: emailEmpresa.trim() || null,
@@ -86,6 +92,7 @@ export default function MinhaEmpresa() {
       setErro(error.message);
       return false;
     }
+
     return true;
   }
 
@@ -100,6 +107,7 @@ export default function MinhaEmpresa() {
       setErro("O arquivo precisa ser uma imagem.");
       return;
     }
+
     if (arquivo.size > 2 * 1024 * 1024) {
       setErro("A imagem precisa ter no máximo 2 MB.");
       return;
@@ -109,6 +117,7 @@ export default function MinhaEmpresa() {
 
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
+
     if (!userId) {
       router.push("/login");
       return;
@@ -129,9 +138,10 @@ export default function MinhaEmpresa() {
 
     const { data: publica } = supabase.storage.from("logos").getPublicUrl(caminho);
     const url = `${publica.publicUrl}?v=${Date.now()}`;
-
     const ok = await gravar({ logo_url: url });
+
     setEnviandoLogo(false);
+
     if (!ok) return;
 
     setLogoUrl(url);
@@ -141,8 +151,10 @@ export default function MinhaEmpresa() {
   async function removerLogo() {
     setErro("");
     setSucesso("");
+
     const ok = await gravar({ logo_url: null });
     if (!ok) return;
+
     setLogoUrl("");
     setSucesso("Logo removida.");
   }
@@ -158,6 +170,7 @@ export default function MinhaEmpresa() {
       setErro("O arquivo precisa ser uma imagem.");
       return;
     }
+
     if (arquivo.size > 2 * 1024 * 1024) {
       setErro("A imagem precisa ter no máximo 2 MB.");
       return;
@@ -167,6 +180,7 @@ export default function MinhaEmpresa() {
 
     const { data: sessao } = await supabase.auth.getSession();
     const userId = sessao.session?.user.id;
+
     if (!userId) {
       router.push("/login");
       return;
@@ -187,9 +201,10 @@ export default function MinhaEmpresa() {
 
     const { data: publica } = supabase.storage.from("logos").getPublicUrl(caminho);
     const url = `${publica.publicUrl}?v=${Date.now()}`;
-
     const ok = await gravar({ assinatura_url: url });
+
     setEnviandoAssinatura(false);
+
     if (!ok) return;
 
     setAssinaturaUrl(url);
@@ -199,8 +214,10 @@ export default function MinhaEmpresa() {
   async function removerAssinatura() {
     setErro("");
     setSucesso("");
+
     const ok = await gravar({ assinatura_url: null });
     if (!ok) return;
+
     setAssinaturaUrl("");
     setSucesso("Assinatura removida.");
   }
@@ -218,6 +235,7 @@ export default function MinhaEmpresa() {
     setSalvando(true);
     const ok = await gravar({});
     setSalvando(false);
+
     if (!ok) return;
 
     setSucesso("Informações salvas. Já valem para os próximos PDFs.");
@@ -287,6 +305,22 @@ export default function MinhaEmpresa() {
                   placeholder="Ex: Reformas Silva"
                   className={campo}
                 />
+              </div>
+
+              <div>
+                <label className="block text-base font-medium text-[#1A1A1A] mb-1">
+                  Frase da empresa
+                </label>
+                <input
+                  type="text"
+                  value={subtitulo}
+                  onChange={(e) => setSubtitulo(e.target.value)}
+                  placeholder="Ex: Manutenções e instalações elétricas"
+                  className={campo}
+                />
+                <p className="text-sm text-[#5A5A5A] mt-1">
+                  Aparece logo abaixo do nome da empresa, no cabeçalho do PDF.
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -374,7 +408,9 @@ export default function MinhaEmpresa() {
 
             <div className="space-y-5">
               <div>
-                <p className="text-base font-medium text-[#1A1A1A] mb-2">Logo da empresa</p>
+                <p className="text-base font-medium text-[#1A1A1A] mb-2">
+                  Logo da empresa
+                </p>
                 {logoUrl ? (
                   <div className="border border-[#EDE7DF] rounded-lg p-6 bg-[#FDFBF8] flex flex-col items-center gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}

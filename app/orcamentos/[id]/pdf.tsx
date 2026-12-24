@@ -47,6 +47,7 @@ type Dados = {
   forma_pagamento: string | null;
   garantia: string | null;
   empresa: string;
+  empresaSubtitulo?: string | null;
   empresaInfo?: EmpresaInfo | null;
   logoUrl: string | null;
   assinaturaUrl?: string | null;
@@ -189,12 +190,12 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
       }
       <div>
         <p style="margin:0;font-size:19px;font-weight:bold;color:${PRETO};letter-spacing:-0.01em;">${dados.empresa}</p>
-        <p style="margin:4px 0 0;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.12em;color:${TERRACOTA};">${rotuloDocumento}</p>
         ${
-          dados.titulo
-            ? `<p style="margin:5px 0 0;font-size:13px;font-weight:bold;color:${PRETO};line-height:1.35;">${dados.titulo}</p>`
+          dados.empresaSubtitulo
+            ? `<p style="margin:3px 0 0;font-size:11px;color:${CINZA_TEXTO};line-height:1.45;">${dados.empresaSubtitulo}</p>`
             : ""
         }
+        <p style="margin:5px 0 0;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.12em;color:${TERRACOTA};">${rotuloDocumento}</p>
         ${
           info.endereco
             ? `<p style="margin:6px 0 0;font-size:10px;color:${CINZA_LABEL};line-height:1.55;">${info.endereco}</p>`
