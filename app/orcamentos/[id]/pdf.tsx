@@ -59,6 +59,17 @@ type Dados = {
 const LARGURA_MM = 210;
 const ALTURA_MM = 297;
 
+// Corpo em preto e cinza; terracota fica só nos acentos de marca.
+const PRETO = "#111111";
+const CINZA_TEXTO = "#444444";
+const CINZA_LABEL = "#767676";
+const CINZA_LINHA = "#E4E4E4";
+const CINZA_FUNDO = "#F5F5F5";
+const TERRACOTA = "#C2410C";
+const TERRACOTA_LINHA = "#E7D7C6";
+const TERRACOTA_FUNDO = "#FDF8F2";
+const TERRACOTA_ESCURO = "#8A5A32";
+
 function desenharPaginas(pdf: jsPDF, img: string, alturaOriginalMm: number) {
   let alturaMm = alturaOriginalMm;
 
@@ -158,55 +169,56 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     info.site,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join("  ·  ");
 
+  // Selo da plataforma: mantém a cor da marca.
   const selo = `
     <div style="display:flex;justify-content:flex-end;margin-bottom:14px;">
-      <div style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid #E7D7C6;border-radius:999px;background:#FDF8F2;">
-        <span style="display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:999px;background:#C2410C;color:#FFFFFF;font-size:7px;font-weight:bold;line-height:1;">✓</span>
-        <span style="font-size:8px;font-weight:bold;letter-spacing:0.08em;color:#8A5A32;text-transform:uppercase;">OrçaPro Digital</span>
+      <div style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid ${TERRACOTA_LINHA};border-radius:999px;background:${TERRACOTA_FUNDO};">
+        <span style="display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:999px;background:${TERRACOTA};color:#FFFFFF;font-size:7px;font-weight:bold;line-height:1;">✓</span>
+        <span style="font-size:8px;font-weight:bold;letter-spacing:0.08em;color:${TERRACOTA_ESCURO};text-transform:uppercase;">OrçaPro Digital</span>
       </div>
     </div>`;
 
   const blocoEmpresa = `
-    <div style="display:flex;align-items:flex-start;gap:14px;max-width:66%;">
+    <div style="display:flex;align-items:flex-start;gap:14px;max-width:68%;">
       ${
         dados.logoUrl
-          ? `<img src="${dados.logoUrl}" style="max-height:64px;max-width:150px;object-fit:contain;" />`
+          ? `<img src="${dados.logoUrl}" style="max-height:60px;max-width:140px;object-fit:contain;" />`
           : ""
       }
       <div>
-        <p style="margin:0;font-size:18px;font-weight:bold;">${dados.empresa}</p>
-        <p style="margin:3px 0 0;font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:0.08em;color:#C2410C;">${rotuloDocumento}</p>
+        <p style="margin:0;font-size:19px;font-weight:bold;color:${PRETO};letter-spacing:-0.01em;">${dados.empresa}</p>
+        <p style="margin:4px 0 0;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.12em;color:${TERRACOTA};">${rotuloDocumento}</p>
         ${
           dados.titulo
-            ? `<p style="margin:4px 0 0;font-size:12.5px;font-weight:bold;color:#1A1A1A;line-height:1.35;">${dados.titulo}</p>`
+            ? `<p style="margin:5px 0 0;font-size:13px;font-weight:bold;color:${PRETO};line-height:1.35;">${dados.titulo}</p>`
             : ""
         }
         ${
           info.endereco
-            ? `<p style="margin:4px 0 0;font-size:10.5px;color:#777;line-height:1.5;">${info.endereco}</p>`
+            ? `<p style="margin:6px 0 0;font-size:10px;color:${CINZA_LABEL};line-height:1.55;">${info.endereco}</p>`
             : ""
         }
         ${
           linhaContato
-            ? `<p style="margin:2px 0 0;font-size:10.5px;color:#777;line-height:1.5;">${linhaContato}</p>`
+            ? `<p style="margin:2px 0 0;font-size:10px;color:${CINZA_LABEL};line-height:1.55;">${linhaContato}</p>`
             : ""
         }
       </div>
     </div>`;
 
   const divisorDocumento = `
-    <table style="width:100%;border-collapse:collapse;margin-bottom:28px;">
+    <table style="width:100%;border-collapse:collapse;margin-bottom:26px;">
       <tr>
         <td style="width:50%;padding:0;vertical-align:middle;">
-          <div style="border-top:2px solid #C2410C;height:0;line-height:0;font-size:0;">&nbsp;</div>
+          <div style="border-top:2px solid ${TERRACOTA};height:0;line-height:0;font-size:0;">&nbsp;</div>
         </td>
-        <td style="width:1%;padding:0 14px;white-space:nowrap;text-align:center;vertical-align:middle;">
-          <span style="font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:0.14em;color:#C2410C;">${rotuloDocumento}</span>
+        <td style="width:1%;padding:0 16px;white-space:nowrap;text-align:center;vertical-align:middle;">
+          <span style="font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:0.16em;color:${TERRACOTA};">${rotuloDocumento}</span>
         </td>
         <td style="width:50%;padding:0;vertical-align:middle;">
-          <div style="border-top:2px solid #C2410C;height:0;line-height:0;font-size:0;">&nbsp;</div>
+          <div style="border-top:2px solid ${TERRACOTA};height:0;line-height:0;font-size:0;">&nbsp;</div>
         </td>
       </tr>
     </table>`;
@@ -272,7 +284,7 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     container.style.background = "#FFFFFF";
     container.style.padding = "48px";
     container.style.fontFamily = "Arial, Helvetica, sans-serif";
-    container.style.color = "#1A1A1A";
+    container.style.color = PRETO;
     container.innerHTML = html;
     document.body.appendChild(container);
 
@@ -316,24 +328,24 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
       .map((i) => {
         const material =
           i.material_incluso === true
-            ? `<span style="display:inline-block;padding:2px 7px;border-radius:4px;background:#F0FDF4;color:#15803D;font-size:10px;font-weight:bold;">Material incluso</span>`
+            ? `<span style="display:inline-block;padding:2px 6px;border-radius:3px;background:${CINZA_FUNDO};color:${CINZA_TEXTO};font-size:9px;font-weight:bold;letter-spacing:0.04em;text-transform:uppercase;">Material incluso</span>`
             : i.material_incluso === false
-            ? `<span style="display:inline-block;padding:2px 7px;border-radius:4px;background:#F5F5F5;color:#666;font-size:10px;font-weight:bold;">Só mão de obra</span>`
+            ? `<span style="display:inline-block;padding:2px 6px;border-radius:3px;background:#FFFFFF;color:${CINZA_LABEL};border:1px solid ${CINZA_LINHA};font-size:9px;font-weight:bold;letter-spacing:0.04em;text-transform:uppercase;">Só mão de obra</span>`
             : "";
 
         return `
         <tr>
-          <td style="padding:10px 8px;border-bottom:1px solid #E5E5E5;font-size:12px;">
+          <td style="padding:11px 8px;border-bottom:1px solid ${CINZA_LINHA};font-size:12px;color:${PRETO};">
             ${i.descricao}
-            ${material ? `<div style="margin-top:4px;">${material}</div>` : ""}
+            ${material ? `<div style="margin-top:5px;">${material}</div>` : ""}
           </td>
-          <td style="padding:10px 8px;border-bottom:1px solid #E5E5E5;font-size:12px;text-align:center;">${Number(
+          <td style="padding:11px 8px;border-bottom:1px solid ${CINZA_LINHA};font-size:12px;text-align:center;color:${CINZA_TEXTO};">${Number(
             i.quantidade
           )} ${i.unidade}</td>
-          <td style="padding:10px 8px;border-bottom:1px solid #E5E5E5;font-size:12px;text-align:right;">${moeda(
+          <td style="padding:11px 8px;border-bottom:1px solid ${CINZA_LINHA};font-size:12px;text-align:right;color:${CINZA_TEXTO};">${moeda(
             i.valor_unitario
           )}</td>
-          <td style="padding:10px 8px;border-bottom:1px solid #E5E5E5;font-size:12px;text-align:right;font-weight:bold;">${moeda(
+          <td style="padding:11px 8px;border-bottom:1px solid ${CINZA_LINHA};font-size:12px;text-align:right;font-weight:bold;color:${PRETO};">${moeda(
             i.valor_total
           )}</td>
         </tr>`;
@@ -348,100 +360,97 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
     ].filter((l): l is { rotulo: string; valor: string } => l !== null);
 
     const blocoCliente = `
-      <div style="background:#FDFBF8;border:1px solid #EDE7DF;border-radius:8px;padding:14px 18px;margin-bottom:24px;">
-        <p style="margin:0 0 4px;font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:0.08em;color:#C2410C;">Cliente</p>
-        <p style="margin:0;font-size:14px;font-weight:bold;">${cli.nome}</p>
+      <div style="border:1px solid ${CINZA_LINHA};border-radius:6px;padding:16px 18px;margin-bottom:24px;">
+        <p style="margin:0 0 8px;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.12em;color:${CINZA_LABEL};">Cliente</p>
+        <p style="margin:0;font-size:15px;font-weight:bold;color:${PRETO};">${cli.nome}</p>
         ${linhasCliente
           .map(
             (l) =>
-              `<p style="margin:4px 0 0;font-size:11px;color:#333;"><span style="color:#777;">${l.rotulo}:</span> ${l.valor}</p>`
+              `<p style="margin:5px 0 0;font-size:11px;color:${PRETO};"><span style="color:${CINZA_LABEL};">${l.rotulo}:</span> ${l.valor}</p>`
           )
           .join("")}
       </div>`;
 
     const condicoes = [
       dados.validade_dias && !ehOs
-        ? `<p style="margin:0 0 6px;font-size:12px;"><strong>Validade da proposta:</strong> ${dados.validade_dias} dias</p>`
+        ? `<p style="margin:0 0 7px;font-size:11.5px;color:${PRETO};"><strong>Validade da proposta:</strong> ${dados.validade_dias} dias</p>`
         : "",
       dados.prazo_execucao
-        ? `<p style="margin:0 0 6px;font-size:12px;"><strong>Prazo de execução:</strong> ${dados.prazo_execucao}</p>`
+        ? `<p style="margin:0 0 7px;font-size:11.5px;color:${PRETO};"><strong>Prazo de execução:</strong> ${dados.prazo_execucao}</p>`
         : "",
       dados.forma_pagamento
-        ? `<p style="margin:0 0 6px;font-size:12px;"><strong>Forma de pagamento:</strong> ${dados.forma_pagamento}</p>`
+        ? `<p style="margin:0 0 7px;font-size:11.5px;color:${PRETO};"><strong>Forma de pagamento:</strong> ${dados.forma_pagamento}</p>`
         : "",
       dados.garantia
-        ? `<p style="margin:0 0 6px;font-size:12px;"><strong>Garantia:</strong> ${dados.garantia}</p>`
+        ? `<p style="margin:0 0 7px;font-size:11.5px;color:${PRETO};"><strong>Garantia:</strong> ${dados.garantia}</p>`
         : "",
     ].join("");
 
-    const blocoTotais =
-      desconto > 0
-        ? `
-          <div style="display:flex;justify-content:space-between;font-size:12px;color:#555;margin-bottom:6px;">
-            <span>Subtotal</span>
-            <span>${moeda(subtotal)}</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;font-size:12px;color:#C2410C;margin-bottom:8px;">
-            <span>Desconto${dados.desconto_tipo === "percentual" ? ` (${Number(dados.desconto_valor)}%)` : ""}</span>
-            <span>- ${moeda(desconto)}</span>
-          </div>
-          <div style="border-top:1px solid #EDE7DF;padding-top:8px;display:flex;justify-content:space-between;font-size:15px;font-weight:bold;">
-            <span>Total</span>
-            <span>${moeda(totalFinal)}</span>
-          </div>`
-        : `
-          <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:bold;">
-            <span>Total</span>
-            <span>${moeda(totalFinal)}</span>
-          </div>`;
+    // Bloco de valor: o elemento mais forte da página.
+    const blocoTotais = `
+      ${
+        desconto > 0
+          ? `
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:${CINZA_TEXTO};margin-bottom:5px;">
+          <span>Subtotal</span>
+          <span>${moeda(subtotal)}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:${CINZA_TEXTO};margin-bottom:12px;">
+          <span>Desconto${dados.desconto_tipo === "percentual" ? ` (${Number(dados.desconto_valor)}%)` : ""}</span>
+          <span>- ${moeda(desconto)}</span>
+        </div>`
+          : ""
+      }
+      <div style="border-top:2px solid ${PRETO};padding-top:14px;">
+        <p style="margin:0;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.14em;color:${CINZA_LABEL};">Valor total</p>
+        <p style="margin:8px 0 0;font-size:30px;font-weight:bold;color:${PRETO};letter-spacing:-0.02em;line-height:1;">${moeda(totalFinal)}</p>
+      </div>`;
 
     const htmlDocumento = `
-      <div style="position:relative;">
+      <div style="position:relative;font-family:Arial, Helvetica, sans-serif;">
         ${selo}
         <div style="position:relative;">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:20px;">
             ${blocoEmpresa}
             <div style="text-align:right;flex-shrink:0;">
-              <p style="margin:0;font-size:11px;color:#777;">Data</p>
-              <p style="margin:2px 0 0;font-size:13px;font-weight:bold;">${dados.data}</p>
+              <p style="margin:0;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.12em;color:${CINZA_LABEL};">Data</p>
+              <p style="margin:4px 0 0;font-size:13px;font-weight:bold;color:${PRETO};">${dados.data}</p>
             </div>
           </div>
           ${divisorDocumento}
-          <h1 style="margin:0 0 16px;font-size:20px;font-weight:bold;">${dados.titulo}</h1>
+          <h1 style="margin:0 0 18px;font-size:17px;font-weight:bold;color:${PRETO};letter-spacing:-0.01em;line-height:1.3;">${dados.titulo}</h1>
           ${blocoCliente}
           ${
             dados.escopo
               ? `<div style="margin-bottom:24px;">
-                  <p style="margin:0 0 6px;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Escopo do serviço</p>
-                  <p style="margin:0;font-size:12px;line-height:1.6;color:#333;white-space:pre-wrap;">${dados.escopo}</p>
+                  <p style="margin:0 0 8px;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.12em;color:${CINZA_LABEL};">Escopo do serviço</p>
+                  <p style="margin:0;font-size:12px;line-height:1.65;color:${PRETO};white-space:pre-wrap;">${dados.escopo}</p>
                 </div>`
               : ""
           }
-          <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
+          <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
             <thead>
-              <tr style="background:#FDFBF8;">
-                <th style="padding:10px 8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Descrição</th>
-                <th style="padding:10px 8px;text-align:center;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Qtd</th>
-                <th style="padding:10px 8px;text-align:right;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Valor un.</th>
-                <th style="padding:10px 8px;text-align:right;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#777;border-bottom:1px solid #E5E5E5;">Total</th>
+              <tr style="background:${CINZA_FUNDO};">
+                <th style="padding:9px 8px;text-align:left;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.1em;color:${CINZA_LABEL};border-bottom:1px solid ${CINZA_LINHA};">Descrição</th>
+                <th style="padding:9px 8px;text-align:center;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.1em;color:${CINZA_LABEL};border-bottom:1px solid ${CINZA_LINHA};">Qtd</th>
+                <th style="padding:9px 8px;text-align:right;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.1em;color:${CINZA_LABEL};border-bottom:1px solid ${CINZA_LINHA};">Valor un.</th>
+                <th style="padding:9px 8px;text-align:right;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.1em;color:${CINZA_LABEL};border-bottom:1px solid ${CINZA_LINHA};">Total</th>
               </tr>
             </thead>
             <tbody>${linhasItens}</tbody>
           </table>
-          <div style="display:flex;justify-content:flex-end;margin-bottom:28px;">
-            <div style="min-width:260px;background:#FDFBF8;border:1px solid #EDE7DF;border-radius:8px;padding:14px 18px;">
-              ${blocoTotais}
-            </div>
+          <div style="background:${CINZA_FUNDO};border:1px solid ${CINZA_LINHA};border-radius:6px;padding:18px 20px;margin-bottom:28px;">
+            ${blocoTotais}
           </div>
           ${
             condicoes
               ? `<div style="margin-bottom:28px;">
-                  <p style="margin:0 0 8px;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Condições</p>
+                  <p style="margin:0 0 10px;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.12em;color:${CINZA_LABEL};">Condições</p>
                   ${condicoes}
                 </div>`
               : ""
           }
-          <div style="border-top:1px solid #E5E5E5;padding-top:16px;margin-top:32px;">
+          <div style="border-top:1px solid ${CINZA_LINHA};padding-top:16px;margin-top:32px;">
             <div style="display:flex;gap:40px;">
               <div style="flex:1;text-align:center;">
                 ${
@@ -449,14 +458,14 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
                     ? `<img src="${dados.assinaturaUrl}" style="max-height:52px;max-width:180px;object-fit:contain;margin:0 auto 4px;display:block;" />`
                     : `<div style="height:52px;"></div>`
                 }
-                <div style="border-top:1px solid #999;padding-top:6px;">
-                  <p style="margin:0;font-size:10px;color:#777;">${dados.empresa}</p>
+                <div style="border-top:1px solid #999999;padding-top:6px;">
+                  <p style="margin:0;font-size:10px;color:${CINZA_LABEL};">${dados.empresa}</p>
                 </div>
               </div>
               <div style="flex:1;text-align:center;">
                 <div style="height:52px;"></div>
-                <div style="border-top:1px solid #999;padding-top:6px;">
-                  <p style="margin:0;font-size:10px;color:#777;">${cli.nome}</p>
+                <div style="border-top:1px solid #999999;padding-top:6px;">
+                  <p style="margin:0;font-size:10px;color:${CINZA_LABEL};">${cli.nome}</p>
                 </div>
               </div>
             </div>
@@ -472,16 +481,16 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
 
     if (dados.fotos && dados.fotos.length > 0) {
       const htmlFotos = `
-        <div style="position:relative;">
+        <div style="position:relative;font-family:Arial, Helvetica, sans-serif;">
           ${selo}
           <div style="position:relative;">
-            <div style="border-bottom:2px solid #C2410C;padding-bottom:14px;margin-bottom:24px;">
-              <p style="margin:0;font-size:11px;color:#777;">${dados.empresa}</p>
-              <p style="margin:2px 0 0;font-size:18px;font-weight:bold;">Registro fotográfico</p>
-              <p style="margin:4px 0 0;font-size:11px;color:#777;">${dados.titulo} · ${cli.nome} · ${dados.data}</p>
+            <div style="border-bottom:2px solid ${TERRACOTA};padding-bottom:14px;margin-bottom:24px;">
+              <p style="margin:0;font-size:10px;color:${CINZA_LABEL};">${dados.empresa}</p>
+              <p style="margin:4px 0 0;font-size:18px;font-weight:bold;color:${PRETO};">Registro fotográfico</p>
+              <p style="margin:5px 0 0;font-size:11px;color:${CINZA_TEXTO};">${dados.titulo}  ·  ${cli.nome}  ·  ${dados.data}</p>
               ${
                 linhaContato
-                  ? `<p style="margin:2px 0 0;font-size:10px;color:#999;">${linhaContato}</p>`
+                  ? `<p style="margin:3px 0 0;font-size:10px;color:${CINZA_LABEL};">${linhaContato}</p>`
                   : ""
               }
             </div>
@@ -495,10 +504,10 @@ export default function BotaoPdf({ dados }: { dados: Dados }) {
                       : `Foto ${idx + 1}`;
 
                   return `<div style="width:calc(50% - 8px);">
-                      <div style="width:100%;height:300px;overflow:hidden;border:1px solid #E5E5E5;border-radius:6px;">
+                      <div style="width:100%;height:300px;overflow:hidden;border:1px solid ${CINZA_LINHA};border-radius:6px;">
                         <img src="${foto.url}" style="width:100%;height:100%;object-fit:cover;display:block;" />
                       </div>
-                      <p style="margin:6px 0 0;font-size:10px;color:#555;text-align:center;line-height:1.4;">${legenda}</p>
+                      <p style="margin:7px 0 0;font-size:10px;color:${CINZA_TEXTO};text-align:center;line-height:1.45;">${legenda}</p>
                     </div>`;
                 })
                 .join("")}
